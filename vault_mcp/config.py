@@ -22,6 +22,10 @@ class Config:
     change_store: Path = Path("data/changes")
     writer: bool = False
     refresh_interval_sec: float = 30.0
+    timezone: str = "Asia/Seoul"
+    daily_folder: str = "00. Daily"
+    daily_template: str = "998.Template/Daily 템플릿.md"
+    daily_carryover_max: int = 40
 
 
 def load_config(path: str | os.PathLike | None = None) -> Config:
@@ -45,4 +49,8 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         change_store=rel(raw.get("change_store", "data/changes")),
         writer=bool(raw.get("writer", False)),
         refresh_interval_sec=float(raw.get("refresh_interval_sec", 30)),
+        timezone=str(raw.get("timezone", "Asia/Seoul")),
+        daily_folder=str(raw.get("daily_folder", "00. Daily")),
+        daily_template=str(raw.get("daily_template", "998.Template/Daily 템플릿.md")),
+        daily_carryover_max=int(raw.get("daily_carryover_max", 40)),
     )

@@ -6,6 +6,9 @@ import time
 from collections import Counter
 from pathlib import Path
 
+import datetime as dt
+
+from . import daily as D
 from . import search as S
 from .change_store import ChangeError, ChangeStore
 from .config import Config, load_config
@@ -167,3 +170,70 @@ class Vault:
 
     def list_changes(self, limit: int = 20, since: str | None = None) -> list[dict]:
         return self.changes.list_changes(limit, since)
+
+    # ---- Daily Note: /daily-start ------------------------------------------
+    def today(self) -> dt.date:
+        try:
+            from zoneinfo import ZoneInfo
+            return dt.datetime.now(ZoneInfo(self.cfg.timezone)).date()
+        except Exception:   # tzdata 가 없는 환경: 시스템 로컬 날짜
+            return dt.date.today()
+
+    def _daily_path(self, d: dt.date) -> str:
+        r = self.idx.db.execute("SELECT path FROM notes WHERE daily_date=? ORDER BY path LIMIT 1",
+                                (d.isoformat(),)).fetchone()
+        return r["path"] if r else D.daily_rel(d, self.cfg.daily_folder)
+
+    def _template_text(self, d: dt.date) -> str:
+        tp = Path(self.cfg.vault_path) / self.cfg.daily_template
+        raw = tp.read_text(encoding="utf-8-sig", errors="replace") if tp.is_file() else D.default_template(d)
+        return D.render_template(raw, d)
+
+    def daily_start(self, date: str | None = None, days: int = 30, max_items: int | None = None,
+                    dry_run: bool = False) -> dict:
+        """오늘 Daily Note 를 만들고(없으면) `## 요약 > ### 이월 작업`만 갱신한다.
+
+        이월 작업 = 최근 `days`일 Daily 에서 가장 최근 등장분이 미완료인 작업(날짜별 복사본은 하나로 묶음)
+        중 오늘 노트에 이미 있는 작업(템플릿의 정기 항목 포함)을 뺀 것. 체크박스 없는 목록이라
+        Tasks 플러그인 쿼리와 `find_tasks`에 다시 잡히지 않으므로 몇 번을 실행해도 결과가 같다.
+        """
+        d = dt.date.fromisoformat(date) if date else self.today()
+        self.refresh(force=True)
+        cap = self.cfg.daily_carryover_max if max_items is None else int(max_items)
+        rel = self._daily_path(d)
+        ap = Path(self.cfg.vault_path) / rel
+        existed = ap.is_file()
+        old = ap.read_text(encoding="utf-8-sig", errors="replace") if existed else None
+        base = old if existed else self._template_text(d)
+        if existed and parse_note(base).ai_blocked:
+            raise VaultError("문서 단위로 제외된 문서입니다 (ai: false)")
+
+        present = {t.norm for t in parse_note(base).tasks if t.status == "open"}
+        groups = S.find_tasks(self.idx, until=d.isoformat(), days=days, status="open")
+        items = [g for g in groups if g["norm"] not in present]
+        items.sort(key=lambda g: (g["first_seen"], g["origin"]))
+        shown, hidden = items[:cap], max(0, len(items) - cap)
+        lines = []
+        for g in shown:
+            title = Path(g["origin"].rsplit(":", 1)[0]).stem
+            more = f" ({g['count']}회 이월)" if g["count"] > 1 else ""
+            lines.append(f"- {g['text']} — [[{title}]]{more}")
+        if hidden:
+            lines.append(f"- 외 {hidden}건 (`find_tasks`로 전체 조회)")
+        new = D.set_summary_sub(base, D.CARRYOVER, lines)
+
+        res = {"date": d.isoformat(), "path": rel, "created": not existed, "changed": (new != old),
+               "carryover_total": len(items), "shown": len(shown), "hidden": hidden,
+               "excluded_already_in_note": len(groups) - len(items), "dry_run": dry_run, "plan_id": None}
+        if dry_run:
+            res["preview"] = lines
+            return res
+        if not res["changed"]:
+            return res
+        op = ({"op": "create", "path": rel, "content": new} if not existed
+              else {"op": "modify", "path": rel, "content": new})
+        plan = self.changes.plan_change([op], command="daily-start", summary=f"daily-start {d.isoformat()}")
+        self.changes.apply_change(plan["plan_id"], approval="auto")
+        self.refresh(force=True)
+        res["plan_id"] = plan["plan_id"]
+        return res

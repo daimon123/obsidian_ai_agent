@@ -66,6 +66,12 @@ def build_server(vault: Vault):
         return r if isinstance(r, dict) else {"count": len(r), "tasks": r}
 
     @mcp.tool()
+    def daily_start(date: str = "", days: int = 30, dry_run: bool = False) -> dict:
+        """/daily-start: 오늘(또는 date, YYYY-MM-DD) Daily Note 를 만들고 `## 요약 > ### 이월 작업`만 갱신.
+        최근 days일 미완료 작업을 중복 없이 모아 원본 링크와 함께 기록. dry_run=true 면 쓰지 않고 미리보기만."""
+        return guard(vault.daily_start, date or None, days, None, dry_run)
+
+    @mcp.tool()
     def plan_change(ops: list[dict], command: str = "", summary: str = "") -> dict:
         """변경 계획 생성(Vault 는 바뀌지 않음). ops 항목: {op: create|modify|move|delete, path, content?, to?}.
         Diff 와 plan_id 를 반환한다. 사용자 승인 후 apply_change 로 반영."""

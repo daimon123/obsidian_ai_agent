@@ -114,7 +114,7 @@ def find_tasks(idx: Index, since: str | None = None, until: str | None = None,
         if want and not (want & set(gtags)):
             continue
         item = {
-            "text": last["text"], "status": cur,
+            "text": last["text"], "norm": norm, "status": cur,
             "first_seen": occ[0]["daily_date"], "last_seen": last["daily_date"],
             "count": len(occ), "ever_done": any(o["status"] == "done" for o in occ),
             "origin": f'{occ[0]["path"]}:{occ[0]["line"]}',
