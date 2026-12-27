@@ -222,6 +222,15 @@ class DailyTest(unittest.TestCase):
         self._only(("2026-11-02 월", "- [ ] `nginx` 재시작\n- [ ] `redis` 재시작\n"))
         self.assertEqual(self.v.daily_start(self.today, dry_run=True)["carryover_total"], 2)
 
+    def test_newest_first_and_cap_keeps_recent(self):
+        early = "- [ ] 오래된 일\n"
+        late = "".join(f"- [ ] 최근 일 {i:02d}\n" for i in range(1, 12))
+        self._only(("2026-11-02 월", early), ("2026-11-04 수", early + late))
+        r = self.v.daily_start(self.today, max_items=11, dry_run=True)
+        body = [x.split(" — ")[0] for x in r["preview"][:-1]]
+        self.assertEqual(body, [f"- 최근 일 {i:02d}" for i in range(1, 12)])   # 같은 날은 적은 순서
+        self.assertEqual(r["hidden"], 1)                                        # 밀리는 것은 오래된 일
+
     def test_old_index_is_rebuilt_once(self):
         self._only(("2026-11-02 월", "- [ ] ==주간== 보고\n"))
         self.v.idx.db.execute("UPDATE tasks SET norm='==주간== 보고'")   # 이전 파서가 남긴 값

@@ -211,7 +211,9 @@ class Vault:
         present = {t.norm for t in parse_note(base).tasks if t.status == "open"}
         groups = S.find_tasks(self.idx, until=d.isoformat(), days=days, status="open")
         items = [g for g in groups if g["norm"] not in present]
-        items.sort(key=lambda g: (g["first_seen"], g["origin"]))
+        # 최근에 처음 적은 작업부터. 같은 날은 노트에 적힌 순서(줄 번호는 숫자로 비교)
+        items.sort(key=lambda g: (g["origin"].rsplit(":", 1)[0], int(g["origin"].rsplit(":", 1)[1])))
+        items.sort(key=lambda g: g["first_seen"], reverse=True)
         shown, hidden = items[:cap], max(0, len(items) - cap)
         lines = []
         for g in shown:
