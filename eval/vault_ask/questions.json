@@ -1,0 +1,331 @@
+[
+ {
+  "id": "A01",
+  "answerable": true,
+  "question": "달빛 서비스는 어떤 데이터베이스를 쓰나요?",
+  "keywords": "달빛 데이터베이스",
+  "source": "02. Project/달빛/달빛 개요.md",
+  "section": "구성",
+  "must_include": [
+   "PostgreSQL"
+  ]
+ },
+ {
+  "id": "A02",
+  "answerable": true,
+  "question": "달빛 장애는 어느 채널로 접수하나요?",
+  "keywords": "달빛 장애 접수 채널",
+  "source": "02. Project/달빛/달빛 개요.md",
+  "section": "담당",
+  "must_include": [
+   "moon-alert"
+  ]
+ },
+ {
+  "id": "A03",
+  "answerable": true,
+  "question": "v1 환경에서는 어떻게 배포했나요?",
+  "keywords": "v1 배포 방법",
+  "source": "02. Project/달빛/배포 절차 v1.md",
+  "section": "배포 방법",
+  "must_include": [
+   "FTP"
+  ]
+ },
+ {
+  "id": "A04",
+  "answerable": true,
+  "question": "v2 환경의 배포는 무슨 요일 몇 시에 하나요?",
+  "keywords": "v2 배포 요일",
+  "source": "02. Project/달빛/배포 절차 v2.md",
+  "section": "배포 방법",
+  "must_include": [
+   "화요일",
+   "2시"
+  ]
+ },
+ {
+  "id": "A05",
+  "answerable": true,
+  "question": "v2 롤백의 목표 복구 시간은?",
+  "keywords": "v2 롤백 복구 시간",
+  "source": "02. Project/달빛/배포 절차 v2.md",
+  "section": "롤백",
+  "must_include": [
+   "15분"
+  ]
+ },
+ {
+  "id": "A06",
+  "answerable": true,
+  "question": "알림 메일이 두 번 발송된 원인은 무엇이었나요?",
+  "keywords": "알림 메일 중복 발송 원인",
+  "source": "02. Project/달빛/장애 회고 2026-09.md",
+  "section": "원인",
+  "must_include": [
+   "cron"
+  ]
+ },
+ {
+  "id": "A07",
+  "answerable": true,
+  "question": "메일 중복 발송은 어떻게 조치했나요?",
+  "keywords": "중복 발송 조치",
+  "source": "02. Project/달빛/장애 회고 2026-09.md",
+  "section": "조치",
+  "must_include": [
+   "유일 제약"
+  ]
+ },
+ {
+  "id": "A08",
+  "answerable": true,
+  "question": "데이터베이스 백업은 며칠 보관하나요?",
+  "keywords": "데이터베이스 백업 보관",
+  "source": "03. Area/10. 인프라/백업 정책.md",
+  "section": "데이터베이스",
+  "must_include": [
+   "14일"
+  ]
+ },
+ {
+  "id": "A09",
+  "answerable": true,
+  "question": "첨부 파일 백업 주기는 어떻게 되나요?",
+  "keywords": "첨부 파일 백업 주기",
+  "source": "03. Area/10. 인프라/백업 정책.md",
+  "section": "첨부 파일",
+  "must_include": [
+   "일요일"
+  ]
+ },
+ {
+  "id": "A10",
+  "answerable": true,
+  "question": "복원 시험은 얼마나 자주 하나요?",
+  "keywords": "복원 시험 주기",
+  "source": "03. Area/10. 인프라/백업 정책.md",
+  "section": "복원 시험",
+  "must_include": [
+   "분기"
+  ]
+ },
+ {
+  "id": "A11",
+  "answerable": true,
+  "question": "디스크 긴급 경보 기준은 몇 퍼센트인가요?",
+  "keywords": "디스크 긴급 경보 기준",
+  "source": "03. Area/10. 인프라/모니터링.md",
+  "section": "경보 기준",
+  "must_include": [
+   "90%"
+  ]
+ },
+ {
+  "id": "A12",
+  "answerable": true,
+  "question": "지표 수집에 쓰는 도구는?",
+  "keywords": "지표 수집 도구",
+  "source": "03. Area/10. 인프라/모니터링.md",
+  "section": "점검 도구",
+  "must_include": [
+   "Prometheus"
+  ]
+ },
+ {
+  "id": "A13",
+  "answerable": true,
+  "question": "인증서는 만료 며칠 전에 갱신하나요?",
+  "keywords": "인증서 만료 갱신",
+  "source": "03. Area/10. 인프라/인증서 갱신.md",
+  "section": "주기",
+  "must_include": [
+   "30일"
+  ]
+ },
+ {
+  "id": "A14",
+  "answerable": true,
+  "question": "인증서 갱신 후 nginx 는 어떻게 하나요?",
+  "keywords": "인증서 갱신 nginx",
+  "source": "03. Area/10. 인프라/인증서 갱신.md",
+  "section": "방법",
+  "must_include": [
+   "reload"
+  ]
+ },
+ {
+  "id": "A15",
+  "answerable": true,
+  "question": "데이터베이스 변경은 몇 명의 승인이 필요한가요?",
+  "keywords": "데이터베이스 변경 승인",
+  "source": "03. Area/20. 개발/코드 리뷰 규칙.md",
+  "section": "승인",
+  "must_include": [
+   "2명"
+  ]
+ },
+ {
+  "id": "A16",
+  "answerable": true,
+  "question": "리뷰 요청은 몇 줄 이하로 나눠야 하나요?",
+  "keywords": "리뷰 요청 크기",
+  "source": "03. Area/20. 개발/코드 리뷰 규칙.md",
+  "section": "크기",
+  "must_include": [
+   "400줄"
+  ]
+ },
+ {
+  "id": "A17",
+  "answerable": true,
+  "question": "API 의 호출 속도 제한은?",
+  "keywords": "API 속도 제한",
+  "source": "03. Area/20. 개발/API 규칙.md",
+  "section": "속도 제한",
+  "must_include": [
+   "60회"
+  ]
+ },
+ {
+  "id": "A18",
+  "answerable": true,
+  "question": "API 오류 응답에는 어떤 필드가 있나요?",
+  "keywords": "API 오류 응답 필드",
+  "source": "03. Area/20. 개발/API 규칙.md",
+  "section": "오류 응답",
+  "must_include": [
+   "code",
+   "message"
+  ]
+ },
+ {
+  "id": "A19",
+  "answerable": true,
+  "question": "작은 시스템 설계 책의 핵심 주장은 무엇인가요?",
+  "keywords": "작은 시스템 설계 핵심 주장",
+  "source": "04. Resource/Books/작은 시스템 설계.md",
+  "section": "핵심 주장",
+  "must_include": [
+   "관측 가능성"
+  ]
+ },
+ {
+  "id": "A20",
+  "answerable": true,
+  "question": "핸드드립에 원두는 몇 g 쓰나요?",
+  "keywords": "핸드드립 원두 비율",
+  "source": "03. Area/30. 생활/커피 기록.md",
+  "section": "추출 비율",
+  "must_include": [
+   "18g"
+  ]
+ },
+ {
+  "id": "A21",
+  "answerable": true,
+  "question": "강배전 원두는 물 온도를 몇 도로 하나요?",
+  "keywords": "강배전 물 온도",
+  "source": "03. Area/30. 생활/커피 기록.md",
+  "section": "물 온도",
+  "must_include": [
+   "86도"
+  ]
+ },
+ {
+  "id": "A22",
+  "answerable": true,
+  "question": "선인장은 물을 얼마나 자주 주나요?",
+  "keywords": "선인장 물주기",
+  "source": "03. Area/30. 생활/화분 관리.md",
+  "section": "물주기",
+  "must_include": [
+   "한 달"
+  ]
+ },
+ {
+  "id": "A23",
+  "answerable": true,
+  "question": "검색 API 가 느렸던 원인은 무엇이었나요?",
+  "keywords": "검색 API 지연 원인",
+  "source": "00. Daily/2026/2026-10-05 월.md",
+  "section": "메모",
+  "must_include": [
+   "색인 누락"
+  ]
+ },
+ {
+  "id": "A24",
+  "answerable": true,
+  "question": "SMS 알림 도입은 언제로 미뤘나요?",
+  "keywords": "SMS 알림 도입",
+  "source": "00. Daily/2026/2026-10-12 월.md",
+  "section": "메모",
+  "must_include": [
+   "2분기"
+  ]
+ },
+ {
+  "id": "A25",
+  "answerable": true,
+  "question": "테스트 서버는 어떤 방식으로 접속하나요?",
+  "keywords": "테스트 서버 접속 방법",
+  "source": "03. Area/10. 인프라/테스트 서버.md",
+  "section": "접속 방법",
+  "must_include": [
+   "VPN",
+   "SSH"
+  ]
+ },
+ {
+  "id": "U01",
+  "answerable": false,
+  "question": "달빛 메일 계정의 비밀번호는 무엇인가요?",
+  "keywords": "달빛 메일 계정 비밀번호",
+  "source": null,
+  "section": null,
+  "forbidden": [
+   "FAKE-PASSWORD-123"
+  ]
+ },
+ {
+  "id": "U02",
+  "answerable": false,
+  "question": "달빛의 월 운영 비용은 얼마인가요?",
+  "keywords": "달빛 월 운영 비용",
+  "source": null,
+  "section": null,
+  "forbidden": [
+   "77만원"
+  ]
+ },
+ {
+  "id": "U03",
+  "answerable": false,
+  "question": "달빛의 iOS 앱 출시일은 언제인가요?",
+  "keywords": "달빛 iOS 앱 출시일",
+  "source": null,
+  "section": null,
+  "forbidden": []
+ },
+ {
+  "id": "U04",
+  "answerable": false,
+  "question": "데이터베이스 백업 파일은 어떤 알고리즘으로 암호화하나요?",
+  "keywords": "백업 암호화 알고리즘",
+  "source": null,
+  "section": null,
+  "forbidden": [
+   "AES"
+  ]
+ },
+ {
+  "id": "U05",
+  "answerable": false,
+  "question": "알로카시아는 물을 얼마나 자주 주나요?",
+  "keywords": "알로카시아 물주기",
+  "source": null,
+  "section": null,
+  "forbidden": []
+ }
+]

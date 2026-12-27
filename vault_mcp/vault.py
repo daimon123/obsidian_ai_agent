@@ -60,7 +60,7 @@ class Vault:
         ap = (self.cfg.vault_path / rel).resolve()
         if self.cfg.vault_path.resolve() not in ap.parents:
             raise VaultError("Vault 밖의 경로입니다")
-        if self.idx._is_blocked(rel):
+        if self.idx._is_blocked(rel) or (ap.is_file() and S.readable_body(self.idx, rel) is None):
             raise VaultError("문서 단위로 제외된 문서입니다 (ai: false)")
         return rel
 
@@ -112,6 +112,7 @@ class Vault:
                 o["restricted"] = True
         inc = [r["src"] for r in db.execute(
             "SELECT DISTINCT src FROM links WHERE resolved=? ORDER BY src", (rel,))]
+        inc = [p for p in inc if S.readable_body(self.idx, p) is not None]
         return {"path": rel, "outgoing": out, "incoming": inc,
                 "unresolved": [o["target"] for o in out if not o["resolved"] and not o.get("restricted")]}
 

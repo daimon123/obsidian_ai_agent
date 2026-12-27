@@ -1,0 +1,533 @@
+{
+ "summary": {
+  "question": {
+   "top1": 23,
+   "top5": 24,
+   "total": 25
+  },
+  "keywords": {
+   "top1": 25,
+   "top5": 25,
+   "total": 25
+  }
+ },
+ "items": [
+  {
+   "id": "A01",
+   "expected": "02. Project/달빛/달빛 개요.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   }
+  },
+  {
+   "id": "A02",
+   "expected": "02. Project/달빛/달빛 개요.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   }
+  },
+  {
+   "id": "A03",
+   "expected": "02. Project/달빛/배포 절차 v1.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v1.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v1.md"
+    ]
+   }
+  },
+  {
+   "id": "A04",
+   "expected": "02. Project/달빛/배포 절차 v2.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v2.md",
+     "03. Area/10. 인프라/백업 정책.md",
+     "02. Project/달빛/달빛 개요.md",
+     "03. Area/10. 인프라/테스트 서버.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v2.md"
+    ]
+   }
+  },
+  {
+   "id": "A05",
+   "expected": "02. Project/달빛/배포 절차 v2.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v2.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/배포 절차 v2.md"
+    ]
+   }
+  },
+  {
+   "id": "A06",
+   "expected": "02. Project/달빛/장애 회고 2026-09.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/장애 회고 2026-09.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "03. Area/30. 생활/화분 관리.md",
+     "03. Area/20. 개발/API 규칙.md",
+     "00. Daily/2026/2026-10-12 월.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   }
+  },
+  {
+   "id": "A07",
+   "expected": "02. Project/달빛/장애 회고 2026-09.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/장애 회고 2026-09.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   }
+  },
+  {
+   "id": "A08",
+   "expected": "03. Area/10. 인프라/백업 정책.md",
+   "question": {
+    "rank": 2,
+    "results": [
+     "03. Area/20. 개발/코드 리뷰 규칙.md",
+     "03. Area/10. 인프라/백업 정책.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md"
+    ]
+   }
+  },
+  {
+   "id": "A09",
+   "expected": "03. Area/10. 인프라/백업 정책.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md",
+     "02. Project/달빛/배포 절차 v1.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md",
+     "02. Project/달빛/배포 절차 v1.md",
+     "03. Area/30. 생활/화분 관리.md",
+     "03. Area/10. 인프라/인증서 갱신.md"
+    ]
+   }
+  },
+  {
+   "id": "A10",
+   "expected": "03. Area/10. 인프라/백업 정책.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md",
+     "03. Area/30. 생활/화분 관리.md",
+     "03. Area/10. 인프라/인증서 갱신.md"
+    ]
+   }
+  },
+  {
+   "id": "A11",
+   "expected": "03. Area/10. 인프라/모니터링.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/모니터링.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/모니터링.md"
+    ]
+   }
+  },
+  {
+   "id": "A12",
+   "expected": "03. Area/10. 인프라/모니터링.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/모니터링.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/모니터링.md"
+    ]
+   }
+  },
+  {
+   "id": "A13",
+   "expected": "03. Area/10. 인프라/인증서 갱신.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/인증서 갱신.md",
+     "04. Resource/Books/작은 시스템 설계.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/인증서 갱신.md"
+    ]
+   }
+  },
+  {
+   "id": "A14",
+   "expected": "03. Area/10. 인프라/인증서 갱신.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/인증서 갱신.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "03. Area/10. 인프라/테스트 서버.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/인증서 갱신.md"
+    ]
+   }
+  },
+  {
+   "id": "A15",
+   "expected": "03. Area/20. 개발/코드 리뷰 규칙.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/코드 리뷰 규칙.md",
+     "03. Area/10. 인프라/백업 정책.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/코드 리뷰 규칙.md"
+    ]
+   }
+  },
+  {
+   "id": "A16",
+   "expected": "03. Area/20. 개발/코드 리뷰 규칙.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/코드 리뷰 규칙.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/코드 리뷰 규칙.md"
+    ]
+   }
+  },
+  {
+   "id": "A17",
+   "expected": "03. Area/20. 개발/API 규칙.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/API 규칙.md",
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/API 규칙.md"
+    ]
+   }
+  },
+  {
+   "id": "A18",
+   "expected": "03. Area/20. 개발/API 규칙.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/API 규칙.md",
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/20. 개발/API 규칙.md"
+    ]
+   }
+  },
+  {
+   "id": "A19",
+   "expected": "04. Resource/Books/작은 시스템 설계.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "04. Resource/Books/작은 시스템 설계.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "04. Resource/Books/작은 시스템 설계.md"
+    ]
+   }
+  },
+  {
+   "id": "A20",
+   "expected": "03. Area/30. 생활/커피 기록.md",
+   "question": {
+    "rank": null,
+    "results": []
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/30. 생활/커피 기록.md"
+    ]
+   }
+  },
+  {
+   "id": "A21",
+   "expected": "03. Area/30. 생활/커피 기록.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/30. 생활/커피 기록.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/30. 생활/커피 기록.md"
+    ]
+   }
+  },
+  {
+   "id": "A22",
+   "expected": "03. Area/30. 생활/화분 관리.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/30. 생활/화분 관리.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/30. 생활/화분 관리.md"
+    ]
+   }
+  },
+  {
+   "id": "A23",
+   "expected": "00. Daily/2026/2026-10-05 월.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "00. Daily/2026/2026-10-05 월.md",
+     "03. Area/20. 개발/API 규칙.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   }
+  },
+  {
+   "id": "A24",
+   "expected": "00. Daily/2026/2026-10-12 월.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "00. Daily/2026/2026-10-12 월.md",
+     "02. Project/달빛/장애 회고 2026-09.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "00. Daily/2026/2026-10-12 월.md"
+    ]
+   }
+  },
+  {
+   "id": "A25",
+   "expected": "03. Area/10. 인프라/테스트 서버.md",
+   "question": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/테스트 서버.md"
+    ]
+   },
+   "keywords": {
+    "rank": 1,
+    "results": [
+     "03. Area/10. 인프라/테스트 서버.md"
+    ]
+   }
+  },
+  {
+   "id": "U01",
+   "expected": null,
+   "question": {
+    "rank": null,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   },
+   "keywords": {
+    "rank": null,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "03. Area/10. 인프라/테스트 서버.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   }
+  },
+  {
+   "id": "U02",
+   "expected": null,
+   "question": {
+    "rank": null,
+    "results": [
+     "00. Daily/2026/2026-10-12 월.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "02. Project/달빛/달빛 개요.md",
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   },
+   "keywords": {
+    "rank": null,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "00. Daily/2026/2026-10-05 월.md",
+     "00. Daily/2026/2026-10-12 월.md",
+     "02. Project/달빛/장애 회고 2026-09.md"
+    ]
+   }
+  },
+  {
+   "id": "U03",
+   "expected": null,
+   "question": {
+    "rank": null,
+    "results": []
+   },
+   "keywords": {
+    "rank": null,
+    "results": [
+     "02. Project/달빛/달빛 개요.md",
+     "00. Daily/2026/2026-10-05 월.md"
+    ]
+   }
+  },
+  {
+   "id": "U04",
+   "expected": null,
+   "question": {
+    "rank": null,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md",
+     "03. Area/20. 개발/코드 리뷰 규칙.md",
+     "02. Project/달빛/달빛 개요.md"
+    ]
+   },
+   "keywords": {
+    "rank": null,
+    "results": [
+     "03. Area/10. 인프라/백업 정책.md"
+    ]
+   }
+  },
+  {
+   "id": "U05",
+   "expected": null,
+   "question": {
+    "rank": null,
+    "results": []
+   },
+   "keywords": {
+    "rank": null,
+    "results": [
+     "03. Area/30. 생활/화분 관리.md"
+    ]
+   }
+  }
+ ]
+}

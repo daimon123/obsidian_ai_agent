@@ -8,17 +8,28 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .index import Index
-from .parser import query_terms, split_frontmatter, words
+from .parser import is_ai_blocked, query_terms, split_frontmatter, words
 
 STOP = {"the", "and", "for", "with", "that", "this", "from", "are", "was", "not", "you", "have",
         "있다", "하는", "합니다", "그리고", "있는", "대한", "에서", "으로", "하고"}
 
 
-def _snippet(root: Path, rel: str, needles: list[str], width: int = 160) -> str:
+def readable_body(idx: Index, rel: str) -> str | None:
+    """지금 접근이 허용될 때만 본문을 돌려준다.
+
+    색인은 갱신 간격만큼 늦을 수 있으므로, 결과를 내보내기 전에 현재 차단 목록과
+    파일 속성(`ai: false`)을 다시 본다. 읽을 수 없는 문서도 제외한다.
+    """
+    if idx.policy.is_denied(rel):
+        return None
     try:
-        text = split_frontmatter((root / rel).read_text(encoding="utf-8-sig", errors="replace"))[1]
+        fm, body = split_frontmatter((idx.root / rel).read_text(encoding="utf-8-sig", errors="replace"))
     except OSError:
-        return ""
+        return None
+    return None if is_ai_blocked(fm) else body
+
+
+def _snippet(text: str, needles: list[str], width: int = 160) -> str:
     low = text.lower()
     pos = -1
     for n in needles:
@@ -36,14 +47,27 @@ def search(idx: Index, query: str, limit: int = 10, folder: str = "", type_: str
     if not terms:
         return []
     needles = [w for w in words(query) if w]
-    rows = _run(idx, " ".join(terms), limit, folder, type_)          # AND
-    if not rows and len(terms) > 1:
-        rows = _run(idx, " OR ".join(terms), limit, folder, type_)   # OR 대체
-    return [{"path": r["path"], "title": r["title"], "type": r["type"],
-             "score": round(-r["rank"], 3), "snippet": _snippet(idx.root, r["path"], needles)} for r in rows]
+    out = _collect(idx, " ".join(terms), needles, limit, folder, type_)          # AND
+    if not out and len(terms) > 1:
+        out = _collect(idx, " OR ".join(terms), needles, limit, folder, type_)   # OR 대체
+    return out
 
 
-def _run(idx: Index, match: str, limit: int, folder: str, type_: str | None):
+def _collect(idx: Index, match: str, needles: list[str], limit: int, folder: str, type_: str | None) -> list[dict]:
+    """순위 순으로 훑으며 지금 읽을 수 있는 문서만 limit 개 모은다."""
+    out: list[dict] = []
+    for r in _run(idx, match, folder, type_):
+        if len(out) >= limit:
+            break
+        body = None if idx.policy.is_index_excluded(r["path"]) else readable_body(idx, r["path"])
+        if body is None:
+            continue
+        out.append({"path": r["path"], "title": r["title"], "type": r["type"],
+                    "score": round(-r["rank"], 3), "snippet": _snippet(body, needles)})
+    return out
+
+
+def _run(idx: Index, match: str, folder: str, type_: str | None):
     sql = ("SELECT n.path, n.title, n.type, bm25(notes_fts, 5.0, 1.0) AS rank "
            "FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid WHERE notes_fts MATCH ?")
     args: list = [match]
@@ -53,9 +77,8 @@ def _run(idx: Index, match: str, limit: int, folder: str, type_: str | None):
     if type_:
         sql += " AND n.type = ?"
         args.append(type_)
-    sql += " ORDER BY rank LIMIT ?"
-    args.append(int(limit))
-    return idx.db.execute(sql, args).fetchall()
+    sql += " ORDER BY rank"
+    return idx.db.execute(sql, args)
 
 
 def find_similar(idx: Index, rel: str, limit: int = 10) -> list[dict]:
@@ -76,6 +99,8 @@ def find_similar(idx: Index, rel: str, limit: int = 10) -> list[dict]:
         (" OR ".join(terms), rel, limit * 3)).fetchall()
     out = []
     for r in rows:
+        if readable_body(idx, r["path"]) is None:
+            continue
         shared = sorted(my_tags & set(json.loads(r["tags"] or "[]")))
         out.append({"path": r["path"], "title": r["title"], "type": r["type"],
                     "score": round(-r["rank"] + 2.0 * len(shared), 3), "shared_tags": shared})

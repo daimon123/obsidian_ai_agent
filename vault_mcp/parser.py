@@ -187,10 +187,14 @@ def extract_tasks(masked: str, original: str) -> list[Task]:
     return tasks
 
 
+def is_ai_blocked(fm: dict[str, Any]) -> bool:
+    ai = fm.get("ai")
+    return ai is False or (isinstance(ai, str) and ai.strip().lower() == "false")
+
+
 def parse_note(text: str) -> Note:
     fm, body = split_frontmatter(text)
-    ai = fm.get("ai")
-    blocked = ai is False or (isinstance(ai, str) and ai.strip().lower() == "false")
+    blocked = is_ai_blocked(fm)
     masked_full = mask_code(text)
     masked_body = mask_code(body)
     return Note(
