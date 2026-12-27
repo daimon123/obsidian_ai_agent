@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from .config import Config
-from .parser import DATE_IN_NAME, index_tokens, parse_note
+from .parser import DATE_IN_NAME, PARSER_VERSION, index_tokens, parse_note
 from .policy import Policy, norm_rel
 
 SCHEMA = """
@@ -70,6 +70,12 @@ class Index:
                     candidates.append((rel, ap))
             else:
                 names_file.setdefault(Path(rel).name.lower(), rel)
+
+        # 파서 규칙이 바뀌었으면 수정 시각이 같은 문서도 한 번 다시 읽는다
+        ver = self.db.execute("SELECT v FROM meta WHERE k='parser_version'").fetchone()
+        if not ver or ver["v"] != PARSER_VERSION:
+            self.db.execute("UPDATE notes SET mtime=-1")
+            self.db.execute("INSERT OR REPLACE INTO meta(k,v) VALUES('parser_version',?)", (PARSER_VERSION,))
 
         existing = {r["path"]: (r["mtime"], r["size"]) for r in self.db.execute("SELECT path,mtime,size FROM notes")}
         was_blocked = {r["path"] for r in self.db.execute("SELECT path FROM blocked")}

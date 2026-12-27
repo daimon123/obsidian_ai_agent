@@ -13,7 +13,7 @@ from . import search as S
 from .change_store import ChangeError, ChangeStore
 from .config import Config, load_config
 from .index import Index
-from .parser import parse_note, split_frontmatter
+from .parser import parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
 
 
@@ -217,7 +217,7 @@ class Vault:
         for g in shown:
             title = Path(g["origin"].rsplit(":", 1)[0]).stem
             more = f" ({g['count']}회 이월)" if g["count"] > 1 else ""
-            lines.append(f"- {g['text']} — [[{title}]]{more}")
+            lines.append(f"- {strip_emphasis(g['text'])} — [[{title}]]{more}")
         if hidden:
             lines.append(f"- 외 {hidden}건 (`find_tasks`로 전체 조회)")
         new = D.set_summary_sub(base, D.CARRYOVER, lines)

@@ -182,6 +182,56 @@ class DailyTest(unittest.TestCase):
         with self.assertRaises(Exception):
             self.v.daily_start(self.today)
 
+    # --- 강조 서식·인라인 코드 ----------------------------------------------
+    def _only(self, *days):
+        """11-02~04 의 노트를 days 의 (파일명, 본문)으로 바꾼다."""
+        for p in (self.root / "00. Daily/2026").glob("*.md"):
+            p.unlink()
+        for name, text in days:
+            w(self.root, f"00. Daily/2026/{name}.md", text)
+        self.v.refresh(force=True)
+
+    def test_emphasis_merges_into_one_plain_line(self):
+        self._only(("2026-11-02 월", "- [ ] ==주간== **보고서** 작성 #job\n"),
+                   ("2026-11-03 화", "- [ ] 주간 보고서 작성 #job\n"))
+        r = self.v.daily_start(self.today, dry_run=True)
+        self.assertEqual(r["preview"], ["- 주간 보고서 작성 #job — [[2026-11-02 월]] (2회 이월)"])
+
+    def test_markup_removed_from_latest_text(self):
+        self._only(("2026-11-02 월", "- [ ] ==**긴급** 점검==을 하기 [[서버 목록]]\n"))
+        r = self.v.daily_start(self.today, dry_run=True)
+        self.assertEqual(r["preview"], ["- 긴급 점검을 하기 [[서버 목록]] — [[2026-11-02 월]]"])
+
+    def test_emphasis_done_or_already_in_today_note(self):
+        self._only(("2026-11-02 월", "- [ ] ==주간== 보고\n"),
+                   ("2026-11-03 화", "- [x] 주간 보고\n"))
+        self.assertEqual(self.v.daily_start(self.today, dry_run=True)["preview"], [])
+        self._only(("2026-11-02 월", "- [ ] ==주간== 보고\n"),
+                   ("2026-11-05 목", "- [ ] 주간 보고\n"))
+        self.assertEqual(self.v.daily_start(self.today, dry_run=True)["preview"], [])
+
+    def test_code_and_comparisons_are_preserved(self):
+        self._only(("2026-11-02 월", "- [ ] `a == b` 와 `**kwargs` 확인\n- [ ] x==1 그리고 y==2 검토\n"
+                                    "- [ ] 2**10 과 3**2 계산\n- [ ] `kubectl get pods`\n"))
+        lines = self.v.daily_start(self.today, dry_run=True)["preview"]
+        body = [x.split(" — ")[0] for x in lines]
+        self.assertEqual(body, ["- `a == b` 와 `**kwargs` 확인", "- x==1 그리고 y==2 검토",
+                                "- 2**10 과 3**2 계산", "- `kubectl get pods`"])
+
+    def test_different_inline_code_is_not_merged(self):
+        self._only(("2026-11-02 월", "- [ ] `nginx` 재시작\n- [ ] `redis` 재시작\n"))
+        self.assertEqual(self.v.daily_start(self.today, dry_run=True)["carryover_total"], 2)
+
+    def test_old_index_is_rebuilt_once(self):
+        self._only(("2026-11-02 월", "- [ ] ==주간== 보고\n"))
+        self.v.idx.db.execute("UPDATE tasks SET norm='==주간== 보고'")   # 이전 파서가 남긴 값
+        self.v.idx.db.execute("DELETE FROM meta WHERE k='parser_version'")
+        self.v.idx.db.commit()
+        self.assertGreater(self.v.idx.sync()["updated"], 0)
+        self.assertEqual([r[0] for r in self.v.idx.db.execute("SELECT norm FROM tasks WHERE daily_date >= '2026-01-01'")],
+                         ["주간 보고"])
+        self.assertEqual(self.v.idx.sync()["updated"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

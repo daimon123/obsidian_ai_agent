@@ -18,6 +18,15 @@ TAG_RE = re.compile(r"(?<![\w/#&\]\)])#([A-Za-z0-9_\-/가-힣]*[A-Za-z_\-/가-�
 TASK_RE = re.compile(r"^[ \t>]*[-*+][ \t]+\[(.)\][ \t]+(.*\S)[ \t]*$")
 DATE_IN_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 
+# 작업 비교값의 규칙이 바뀌면 올린다. 색인이 이 값을 보고 한 번 다시 만든다.
+PARSER_VERSION = "2"
+
+# 서식 기호를 지우면 안 되는 구간: 인라인 코드, 위키링크, 링크 URL
+_PROTECT_RE = re.compile(r"`[^`\n]*`|!?\[\[[^\[\]\n]+?\]\]|\]\([^)\n]*\)|[a-zA-Z][a-zA-Z0-9+.-]*://\S+")
+# 짝이 맞는 ==강조== / **굵게**. 영문·숫자에 붙은 기호(x==1, 2**10)는 비교·연산으로 본다.
+_EMPHASIS_RE = re.compile(
+    r"(?<![A-Za-z0-9=*])(==|\*\*)(?=[^\s=*]|==|\*\*)(.+?)(?<=\S)\1(?![A-Za-z0-9=*])")
+
 _EMOJI_META = re.compile(
     r"(?:📅|⏳|🛫|✅|➕|❌)\s*\d{4}-\d{2}-\d{2}|[⏫🔼🔽⏬🔺]|🔁[^📅⏳🛫✅➕❌#]*|🆔\s*\S+|⛔\s*\S+"
 )
@@ -124,29 +133,56 @@ def extract_tags(masked_body: str, fm: dict[str, Any]) -> list[str]:
     return uniq
 
 
+def strip_emphasis(text: str) -> str:
+    """표시용 ==강조== / **굵게** 기호만 벗긴다. 코드·링크 안과 비교식은 그대로 둔다."""
+    kept: list[str] = []
+
+    def hold(m: re.Match) -> str:
+        kept.append(m.group(0))
+        return f"\x00{len(kept) - 1}\x00"
+
+    s = _PROTECT_RE.sub(hold, text.replace("\x00", ""))
+    n = 1
+    while n:  # ==**겹친 서식**==
+        s, n = _EMPHASIS_RE.subn(r"\2", s)
+    return re.sub("\x00(\\d+)\x00", lambda m: kept[int(m.group(1))], s)
+
+
 def normalize_task(text: str) -> str:
-    s = _EMOJI_META.sub(" ", text)
+    """중복 판별용 문자열. 인라인 코드의 내용은 비교에 남긴다."""
+    codes: list[str] = []
+
+    def hold(m: re.Match) -> str:
+        codes.append(m.group(0)[1:-1])
+        return f"\x00{len(codes) - 1}\x00"
+
+    s = INLINE_CODE_RE.sub(hold, strip_emphasis(text).replace("\x00", ""))
+    s = _EMOJI_META.sub(" ", s)
     s = WIKI_RE.sub(lambda m: (m.group(2).split("|")[-1] if "|" in m.group(2) else _clean_target(m.group(2))), s)
     s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
     s = TAG_RE.sub(" ", s)
     s = re.sub(r"[*_~`]+", "", s)
+    s = re.sub("\x00(\\d+)\x00", lambda m: codes[int(m.group(1))], s)
     s = re.sub(r"\s+", " ", s).strip().lower()
     return s
 
 
-def extract_tasks(masked: str) -> list[Task]:
+def extract_tasks(masked: str, original: str) -> list[Task]:
+    """체크박스 판별·태그·마감일은 코드를 가린 줄에서, 작업 원문은 원래 줄에서 읽는다."""
     tasks: list[Task] = []
-    for i, line in enumerate(masked.splitlines(), start=1):
+    for i, (hidden, line) in enumerate(zip(masked.split("\n"), original.split("\n")), start=1):
+        hidden, line = hidden.rstrip("\r"), line.rstrip("\r")
         m = TASK_RE.match(line)
-        if not m:
+        if not m or hidden[:m.start(2)] != line[:m.start(2)]:  # 코드 블록 안
             continue
         ch, text = m.group(1), m.group(2)
         status = {" ": "open", "/": "open", "x": "done", "X": "done", "-": "cancelled"}.get(ch, "other")
         norm = normalize_task(text)
         if not norm:
             continue
-        due = _DUE_RE.search(text)
-        tags = [t.group(1) for t in TAG_RE.finditer(text)]
+        visible = hidden[m.start(2):]
+        due = _DUE_RE.search(visible)
+        tags = [t.group(1) for t in TAG_RE.finditer(visible)]
         tasks.append(Task(i, status, text, norm, tags, due.group(1) if due else None))
     return tasks
 
@@ -162,7 +198,7 @@ def parse_note(text: str) -> Note:
         body=body,
         links=extract_links(masked_body),
         tags=extract_tags(masked_body, fm),
-        tasks=extract_tasks(masked_full),
+        tasks=extract_tasks(masked_full, text),
         ai_blocked=blocked,
     )
 
