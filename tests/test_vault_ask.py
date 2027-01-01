@@ -1,4 +1,5 @@
 """/vault-ask 가 쓰는 도구: 색인 뒤에 비공개로 바뀐 자료를 돌려주지 않는지 확인한다."""
+import datetime as dt
 import tempfile
 import time
 import unittest
@@ -68,6 +69,35 @@ class StaleIndexPolicyTest(unittest.TestCase):
     def test_similar_hides_private_note(self):
         self.make_private("a/first.md")
         self.assertNotIn("a/first.md", [r["path"] for r in self.v.find_similar("a/second.md")])
+
+
+class FindTasksTest(unittest.TestCase):
+    """할 일 질문에 쓰는 find_tasks: 비공개 전환 자료와 시간대."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.root = t / "vault"
+        w(self.root, "00. Daily/2026/2026-11-02 월.md", "- [ ] 공개 작업 #task\n")
+        w(self.root, "00. Daily/2026/2026-11-03 화.md", "- [ ] 가릴 작업 #task\n")
+        self.cfg = Config(vault_path=self.root, db_path=t / "i.sqlite", refresh_interval_sec=3600)
+        self.v = Vault(self.cfg)
+        self.v.refresh(force=True)
+        self.v.today = lambda: dt.date(2026, 11, 3)   # 설정 시간대의 오늘
+
+    def tearDown(self):
+        self.v.close()
+        self.tmp.cleanup()
+
+    def texts(self, **kw):
+        return [g["text"] for g in self.v.find_tasks(**kw)]
+
+    def test_default_end_date_uses_configured_timezone(self):
+        self.assertEqual(self.texts(days=30), ["공개 작업 #task", "가릴 작업 #task"])
+
+    def test_drops_note_made_private_after_index(self):
+        w(self.root, "00. Daily/2026/2026-11-03 화.md", "---\nai: false\n---\n- [ ] 가릴 작업 #task\n")
+        self.assertEqual(self.texts(days=30), ["공개 작업 #task"])
 
 
 if __name__ == "__main__":

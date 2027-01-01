@@ -128,6 +128,8 @@ class Vault:
 
     def find_tasks(self, **kw) -> list[dict]:
         self.refresh()
+        # 끝 날짜의 기본값은 서버 시계(UTC 등)가 아니라 설정 시간대의 오늘
+        kw["today"] = kw.get("today") or self.today().isoformat()
         return S.find_tasks(self.idx, **kw)
 
     def vault_stats(self, sample: int = 20) -> dict:

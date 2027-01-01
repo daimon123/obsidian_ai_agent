@@ -3,11 +3,11 @@
 Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, 항상 `plan_change` → `apply_change`를 거친다(기본 `writer: false`).
 
 ## 도구
-`vault_stats` · `list_notes` · `read_note` · `get_frontmatter` · `get_links` · `search`(BM25, 한글 2-gram) · `find_similar` · `find_tasks`(Daily 미완료 작업 중복 묶음)
+`vault_stats` · `list_notes` · `read_note` · `get_frontmatter` · `get_links` · `search`(BM25, 한글 2-gram) · `find_similar` · `find_tasks`(Daily 작업 중복 묶음, 태그·상태 필터)
 
-`daily_start` — `/daily-start`용: 오늘 Daily Note 생성 + `## 요약 > ### 이월 작업` 갱신(자동 승인은 Daily 영역만, `dry_run`으로 미리보기)
+`daily_start` — `/daily-start`용: 오늘 Daily Note 생성 + `## 요약 > ### 이월 작업` 갱신(`daily_task_tag`(기본 `task`)가 있는 미완료만, 자동 승인은 Daily 영역만, `dry_run`으로 미리보기)
 
-`plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소(`plans/03_변경복구_설계안.md`). Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.
+`plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소. Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.
 
 ## 접근 정책
 - `denylist`(폴더 또는 파일 경로, 기본 `04. Resource/Personal`)와 시스템 폴더(`.obsidian` 등): 색인·검색·읽기 모두 거부
@@ -15,18 +15,22 @@ Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, �
 - `index_exclude`: 색인만 제외(링크 이름 해석에는 사용)
 
 ## 실행 (Windows)
+저장소 루트에서 실행한다.
 ```
-py -3.11 -m venv .venv && .venv\Scripts\activate
-pip install -e ".[dev]"
+py -m venv .venv && .venv\Scripts\activate
+pip install -e .
 copy config\vault.example.yaml config\vault.local.yaml
-python -m unittest discover -s tests -t .      # 또는 pytest
-python -m vault_mcp.cli stats                  # MCP 없이 점검
+python -m unittest discover -s tests -t .
+python -m vault_mcp.cli stats                   # MCP 없이 점검
 python -m vault_mcp.cli search "쿠버네티스 보안"
-python -m vault_mcp.cli tasks --days 30
-python -m vault_mcp.cli daily-start --dry-run   # 오늘 노트에 쓸 이월 작업 미리보기(쓰기 없음)
-python -m vault_mcp.server                     # stdio MCP 서버
+python -m vault_mcp.cli tasks --days 30 --tag task
+python -m vault_mcp.cli daily-start --dry-run   # 이월 작업 미리보기 (Vault 에 쓰지 않음)
+python -m vault_mcp.server                      # stdio MCP 서버
 ```
 환경 변수: `VAULT_MCP_CONFIG`, `VAULT_MCP_VAULT`, `VAULT_MCP_DB`.
 
-## 다음 단계
-Hermes 연결 → Daily Note Skill(`ensure_daily_note`, `update_section`) → Vault Q&A Skill.
+## 권한
+- `writer: false`(기본)면 `apply_change`·`revert_change`·`daily_start` 실제 쓰기를 거부한다. 색인 DB 는 Vault 밖에 만든다.
+- HTTP 모드(`--transport streamable-http`)는 인증이 없으므로 `127.0.0.1`에서만 사용한다.
+
+작업 계획: [`docs/WORK_PLAN.md`](../docs/WORK_PLAN.md)

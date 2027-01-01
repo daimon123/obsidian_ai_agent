@@ -123,6 +123,9 @@ def find_tasks(idx: Index, since: str | None = None, until: str | None = None,
         "WHERE daily_date IS NOT NULL AND daily_date BETWEEN ? AND ? ORDER BY daily_date, path, line",
         (start, end)).fetchall()
     want = {t.lstrip("#") for t in (tags or [])}
+    # 색인 뒤에 비공개(denylist, ai: false)로 바뀌었거나 지워진 노트의 행은 내보내지 않는다
+    readable = {p: readable_body(idx, p) is not None for p in {r["path"] for r in rows}}
+    rows = [r for r in rows if readable[r["path"]]]
     groups: dict[str, list] = defaultdict(list)
     for r in rows:
         if r["status"] in ("cancelled", "other"):

@@ -3,7 +3,7 @@
 > 기록은 내가, 정리와 검색은 AI가.
 
 Obsidian Vault에 쌓인 일상·업무·학습 기록을 **AI가 정리하고 연결하고 찾아 주는** 개인 지식관리 에이전트입니다.
-[Hermes Agent](https://hermes-agent.nousresearch.com/docs)를 런타임으로, Claude를 LLM으로 사용하며 Vault 접근은 모두 Python MCP 서버(`vault-mcp`)를 거칩니다.
+[Hermes Agent](https://hermes-agent.nousresearch.com/docs)를 런타임으로, Claude 등의 모델을 사용하며 Vault 접근은 모두 Python MCP 서버(`vault-mcp`)를 거칩니다.
 
 ## 누구를 위한 에이전트인가
 
@@ -14,6 +14,8 @@ Obsidian에 업무·학습 기록을 꾸준히 쌓고 있지만, **쌓인 기록
 - 업무 기록·개인 정보가 섞여 있어, 외부로 나가는 범위와 문서 변경은 직접 통제하고 싶다
 
 ## 대신해 주는 업무
+
+아래는 목표하는 모습입니다. 지금 쓸 수 있는 범위는 [진행 상황](#진행-상황)을 보세요.
 
 | 업무 | 에이전트가 하는 일 | 사용자가 하는 일 |
 | --- | --- | --- |
@@ -26,28 +28,22 @@ Obsidian에 업무·학습 기록을 꾸준히 쌓고 있지만, **쌓인 기록
 
 기록 자체는 계속 사용자가 합니다. 기존 문서를 바꾸는 작업은 항상 사용자 승인 후에만 반영됩니다.
 
-## 진행 상황 (2026-11-10 기준)
+## 진행 상황
 
-> 아직 **에이전트 명령어를 대화로 쓸 수 있는 단계는 아닙니다.** 에이전트가 쓸 도구 계층(`vault-mcp`)이 먼저 완성된 상태입니다. 사용법은 [`vault_mcp/README.md`](vault_mcp/README.md)를 참고하세요.
+2027-01-01 기준. 작업 순서와 완료 조건은 [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md)에 있습니다.
 
-### 지금 되는 것
+| 명령·기능 | 상태 | 비고 |
+| --- | --- | --- |
+| `vault-mcp` 검색·조회 도구 | ✅ 사용 가능 | 한글 검색, 노트 읽기, 링크, 비슷한 문서, 할 일 묶음 |
+| `/vault-ask` | ✅ 사용 가능 | 가상 자료 30문항 통과. 실제 자료는 소규모로 확인 중 |
+| `/daily-start` | 🟡 코드 완성 | `#task` 미완료만 이월. 실제 Vault 쓰기 전 |
+| 변경 계획·적용·되돌리기 | 🟡 코드 완성 | 테스트 Vault에서만 검증 |
+| `/daily-close` | ⬜ 예정 | |
+| `/para-organize`, `/brain-setup`, `/brain-inbox`, `/brain-review` | ⬜ 예정 | |
+| LLM Wiki, 변경 추적·RAG | ⬜ 예정 | |
+| 서버 자동 실행, PC 전달, 텔레그램, 외부 서비스 연동 | ⬜ 예정 | |
 
-- ✅ **Vault 구조 정비**: PARA 폴더·번호 규칙 통일, 중복 파일명 제거, MOC 14개 작성, 속성(`type`·`status`) 추가
-- ✅ **검색·조회 도구** (`vault-mcp`, 읽기 전용): 한글 키워드 검색(BM25), 노트 읽기, 링크·역링크, 비슷한 문서 찾기, Vault 현황 통계
-- ✅ **Daily 미완료 작업 중복 묶음** (`find_tasks`): 실제 Vault 최근 30일 624행이 105건으로 묶임
-- ✅ **개인정보 보호**: denylist 폴더·파일과 `ai: false` 노트는 색인·검색·읽기에서 제외
-- ✅ **안전한 변경 도구**: `계획(Diff) → 승인 → 반영 → 되돌리기`, 계획 이후 파일이 바뀌면 거부, 실패 시 자동 취소 (단위 테스트 28개 통과)
-
-### 아직 안 되는 것
-
-- ⬜ **에이전트 명령어 4종**(`/daily-start`, `/daily-close`, `/para-organize`, `/vault-ask` 등): Skill 미작성
-- ⬜ **Hermes 연결과 MCP 서버 실행 확인**: Windows에서 서버 기동·Hermes 연동 테스트 전
-- ⬜ **실제 Vault 쓰기**: 안전을 위해 꺼져 있음(`writer: false`). 샘플 Vault 검증 후 켬
-- ⬜ **Daily 자동화**: 템플릿에 `## 요약` 섹션 추가, 아침·저녁 cron 실행
-- ⬜ **정확도 검증**: 미완료 작업 누락·중복 0건, Q&A 출처·근거 정확도, PARA 분류 적합률 측정
-- ⬜ **확장**: 텔레그램 원격 사용, 클라우드 상시 실행, Gmail·Calendar·Drive 연동
-
-**다음 단계**: Hermes 연결 → `/daily-start` Skill → `/vault-ask` Skill
+기본값은 `writer: false`이며, 이 상태에서는 Vault에 아무것도 쓰지 않습니다.
 
 ---
 
@@ -68,14 +64,14 @@ Obsidian에 기록은 많이 하지만 정리는 미루게 되고, 키워드가 
 - **민감한 폴더는 보내지 않음** — denylist 폴더와 `ai: false` 속성이 붙은 노트는 색인·검색·LLM 전송에서 제외합니다.
 - **Vault 로직은 MCP 서버 하나에** — 승인 규칙·denylist·변경 기록을 한 곳에서 강제하고, 로컬(stdio)과 클라우드(HTTP)에서 같은 서버를 씁니다.
 
-## 기능
+## 에이전트와 명령어
 
-| 에이전트 | 명령어 | 하는 일 | 쓰기  | 상태  |
-| --- | --- | --- | --- | --- |
-| Second Brain Setup | `/brain-setup`, `/brain-inbox`, `/brain-review` | 폴더·번호 규칙 점검, 깨진 링크·고아 노트·MOC 누락 리포트, Inbox 노트의 PARA 위치 제안 | 승인 후 | ⬜   |
-| Daily Note | `/daily-start`, `/daily-close` | 오늘 노트 생성, 최근 30일 미완료 작업을 중복 없이 모아 원본 링크와 함께 정리, 하루 요약 | 자동 (`## 요약`만) | ⬜   |
-| PARA Knowledge | `/para-organize` | 재사용할 지식 추출, PARA 위치 추천, 유사·중복 노트 탐지, 링크·MOC 항목 추천 | 승인 후 | ⬜   |
-| Vault Q&A | `/vault-ask` | 자연어 질문에 여러 노트를 종합해 답하고 출처 표시 | 없음 (읽기 전용) | ⬜   |
+| 에이전트 | 명령어 | 하는 일 | 쓰기 |
+| --- | --- | --- | --- |
+| Daily Note | `/daily-start`, `/daily-close`(예정) | 오늘 노트 생성, 최근 30일 `#task` 미완료 작업을 중복 없이 원본 링크와 함께 정리, 하루 요약 | 자동 (`## 요약`만) |
+| Vault Q&A | `/vault-ask` | 노트를 읽고 출처와 함께 답변, 할 일 조회 | 없음 |
+| PARA Knowledge | `/para-organize`(예정) | 지식 추출, 위치 추천, 중복 탐지, 링크·MOC 추천 | 승인 후 |
+| Second Brain Setup | `/brain-setup`, `/brain-inbox`, `/brain-review`(예정) | 구조 점검, Inbox 분류 제안, 연결 안 된 노트 보고 | 승인 후 |
 
 방법론: **PARA**(Projects · Areas · Resources · Archive) + **CODE**(Capture → Organize → Distill → Express)
 
@@ -83,115 +79,76 @@ Obsidian에 기록은 많이 하지만 정리는 미루게 되고, 키워드가 
 
 ```mermaid
 flowchart TB
-    U["사용자Hermes CLI · Telegram"] --> H
-    subgraph H["Hermes Agent"]
-        S["Skills에이전트 4종 절차"]
-        M["Memory사용자 설정·선호"]
-        C["Cron아침·저녁 Daily 작업"]
-    end
-    H <--> L["Claude (Anthropic API)"]
-    H -->|"MCP (로컬 stdio / 클라우드 HTTP)"| V
+    U["사용자<br/>Hermes CLI · 웹 대시보드"] --> H["Hermes Agent<br/>Skill: 작업 절차·답변 규칙"]
+    H <--> L["AI 모델"]
+    H -->|"MCP (stdio 또는 로컬 HTTP)"| V
     subgraph V["vault-mcp (Python)"]
-        P["Parserfrontmatter · 링크 · 태그 · Tasks"]
-        Q["SearchSQLite FTS5 · BM25"]
-        G["Change Managerplan → approve → apply"]
-        Y["Policy쓰기 허용 영역 · denylist"]
+        P["Parser<br/>frontmatter · 링크 · 태그 · Tasks"]
+        Q["Search<br/>SQLite FTS5 · BM25"]
+        G["Change store<br/>plan → apply → revert"]
+        Y["Policy<br/>denylist · ai: false"]
     end
-    V --> O[("Obsidian VaultMarkdown")]
+    V --> O[("Obsidian Vault<br/>Markdown")]
 ```
 
-- **Hermes Agent**: 요청 이해, Skill 실행, 예약 작업(cron), 텔레그램 게이트웨이
-- **vault-mcp**: Markdown 파싱, 검색 색인, 변경 계획·적용, 정책 강제
-- **Claude**: 요약·분류·질의응답
-- **Vault**: 기록의 원본. 에이전트 메모리에는 설정과 선호만 저장합니다.
+서버에서 운영할 때는 Obsidian Sync로 받은 Vault 사본을 `vault-mcp`가 읽습니다.
 
-## 프로젝트 구조 (예정)
+## 프로젝트 구조
 
 ```
-Obsidian_AI_Agent/
-├─ vault_mcp/            # Python MCP 서버
-│  ├─ server.py          # FastMCP 엔트리 (stdio / HTTP)
-│  ├─ parser.py          # frontmatter, [[링크]], 태그, Tasks 문법
-│  ├─ index.py           # SQLite FTS5 색인, 파일 변경 감지
-│  ├─ search.py          # BM25, 유사도, 미완료 작업 중복 묶음
-│  ├─ changes.py         # plan / apply / revert, Diff 생성
-│  └─ policy.py          # 쓰기 허용 영역, denylist, 색인 제외
-├─ skills/               # Hermes Skills (agentskills.io 형식)
-│  ├─ brain-setup/SKILL.md
+├─ vault_mcp/            # Python MCP 서버와 점검용 CLI (자세한 내용은 vault_mcp/README.md)
+├─ skills/
 │  ├─ daily-note/SKILL.md
-│  ├─ para-organize/SKILL.md
 │  └─ vault-ask/SKILL.md
 ├─ config/
 │  ├─ vault.example.yaml
 │  └─ vault.local.yaml   # 개인 설정 (git 제외)
-├─ tests/                # 샘플 Vault + pytest
-├─ deploy/               # Dockerfile, docker-compose (클라우드 단계)
-└─ docs/
+├─ eval/vault_ask/       # 가상 자료 30문항 평가
+├─ tests/                # unittest (임시 Vault 사용)
+└─ docs/WORK_PLAN.md
 ```
 
-## 시작하기 (예정)
+## 시작하기
 
 ### 요구 사항
 
-- Windows 10/11 (macOS·Linux·WSL2도 가능)
-- Python 3.11+
-- [Hermes Agent](https://hermes-agent.nousresearch.com/docs)
-- Anthropic API 키
-- Obsidian Vault (권장 플러그인: Dataview, Tasks)
+- Python 3.10 이상
+- Obsidian Vault (Markdown 폴더면 됩니다)
+- [Hermes Agent](https://hermes-agent.nousresearch.com/docs)와 사용할 모델 계정
 
-### 설치
+### 설치와 점검 (Windows PowerShell)
 
 ```powershell
-# 1. Hermes Agent 설치 (Windows PowerShell)
-iex (irm https://hermes-agent.nousresearch.com/install.ps1)
-
-# 2. 저장소와 의존성
-git clone https://github.com/<your-id>/Obsidian_AI_Agent.git
-cd Obsidian_AI_Agent
+git clone https://github.com/daimon123/obsidian_ai_agent.git
+cd obsidian_ai_agent
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e .
+copy config\vault.example.yaml config\vault.local.yaml   # vault_path 를 내 Vault 경로로 수정
+python -m unittest discover -s tests -t .
+python -m vault_mcp.cli stats
 ```
 
-### 설정
+설정 항목은 [`config/vault.example.yaml`](config/vault.example.yaml)의 주석을 보세요. 모델에 보내면 안 되는 폴더나 파일은 `denylist`에 **먼저** 넣고, 노트 하나만 제외할 때는 속성에 `ai: false`를 적습니다.
 
-`config/vault.example.yaml`을 `config/vault.local.yaml`로 복사해 Vault 경로를 적습니다.
+### Hermes 연결
 
-```yaml
-vault_path: "D:/obsidian/my-vault"
-daily:
-  folder: "00. Daily"
-  format: "YYYY/YYYY-MM-DD dd"      # Daily Notes 플러그인 설정과 동일하게
-  template: "998.Template/Daily 템플릿"
-  agent_section: "## 요약"          # 에이전트가 자동으로 쓰는 유일한 섹션
-denylist:                           # 색인·검색·LLM 전송 제외
-  - "04. Resource/Personal"
-index_exclude:
-  - ".obsidian"
-  - "100.Canvas"
-  - "200.Excalidraw"
-  - "998.Template"
-  - "999.Attached"
-```
+1. `vault-mcp`를 MCP 서버로 등록합니다. 로컬은 `python -m vault_mcp.server --config config/vault.local.yaml`(stdio), 서버는 `--transport streamable-http`를 붙여 실행하고 `http://127.0.0.1:8000/mcp`를 등록합니다. 등록 방법은 Hermes 문서를 따릅니다.
+2. `skills/` 아래 폴더를 Hermes의 `~/.hermes/skills/`에 복사합니다.
 
-Hermes에 MCP 서버와 Skill을 등록합니다.
-
-```bash
-hermes mcp add vault --command "python -m vault_mcp.server --config config/vault.local.yaml"
-hermes mcp test vault
-```
+HTTP 모드에는 인증이 없으므로 외부에 열지 마세요.
 
 ### 사용 예
 
 ```
-/daily-start
-→ 오늘 노트를 만들고, 최근 30일 미완료 작업 12개(중복 31개 제외)를 원본 링크와 함께 ## 요약에 정리
-
 /vault-ask 쿠버네티스 네트워크 정책 정리한 거 있어?
-→ 관련 노트 3개를 종합한 답변 + 각 노트 경로
+→ 노트를 읽고 답한 뒤 출처 경로와 절을 표시. 근거가 없으면 "확인 불가"
 
-/para-organize
-→ 정리 후보 5개, 추천 위치와 근거, 변경 Diff → "승인" 후 반영
+/vault-ask 남은 작업 알려줘
+→ 최근 30일 Daily 의 #task 미완료 목록
+
+/daily-start
+→ 오늘 노트를 만들고 #task 미완료를 ## 요약 > ### 이월 작업에 정리 (writer: true 필요)
 ```
 
 ## Vault 규칙
@@ -222,16 +179,13 @@ ai: false         # 선택: 이 노트를 AI 처리에서 제외
 
 ## 로드맵
 
-- [x] 기획안 작성
-- [x] Vault 구조 정비 (번호 체계 통일, 중복 파일명 제거, MOC·속성 표준화)
-- [ ] `vault-mcp` 읽기·검색 도구와 색인
-- [ ] Daily Note 에이전트 (`/daily-start`, `/daily-close`)
-- [ ] 변경 계획·승인·적용 흐름과 복구
-- [ ] PARA Knowledge 에이전트 (`/para-organize`)
-- [ ] Vault Q&A 에이전트 (`/vault-ask`)
-- [ ] Second Brain Setup 에이전트 (`/brain-setup`, `/brain-inbox`, `/brain-review`)
-- [ ] 클라우드 배포: Docker, [Obsidian Headless](https://obsidian.md/help/headless) 동기화, 텔레그램 접속
-- [ ] 확장: Gmail · Google Calendar · Google Drive MCP 연동, 임베딩 검색
+- [x] Vault 구조 정비 (번호 체계, 중복 파일명 제거, MOC·속성 표준화)
+- [x] `vault-mcp` 읽기·검색 도구와 변경 계획·되돌리기
+- [x] `/daily-start`, `/vault-ask`
+- [ ] LLM Wiki, 변경 추적·RAG
+- [ ] `/para-organize`, `/brain-inbox`, `/brain-review`, `/daily-close`
+- [ ] 서버 자동 실행, PC 전달, 복구 시험
+- [ ] 확장: 텔레그램, Gmail · Google Calendar · Google Drive, 임베딩 검색
 
 ### 하지 않는 것 (MVP 범위 밖)
 
@@ -249,7 +203,7 @@ ai: false         # 선택: 이 노트를 AI 처리에서 제외
 
 ## 기술 스택
 
-Hermes Agent · Claude (Anthropic API) · Python · MCP (FastMCP) · SQLite FTS5 · Obsidian · Claude Code(개발)
+Hermes Agent · Claude 등 LLM · Python · MCP (FastMCP) · SQLite FTS5 · Obsidian · Claude Code(개발)
 
 ## 참고
 
