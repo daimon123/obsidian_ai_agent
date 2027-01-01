@@ -58,6 +58,12 @@ def build_server(vault: Vault):
         return r if isinstance(r, dict) else {"results": r}
 
     @mcp.tool()
+    def inbox_suggest(limit: int = 10, offset: int = 0) -> dict:
+        """/brain-inbox: Inbox 노트별 발췌, 후보 폴더(비슷한 노트 기준), 링크된 노트, 전체 폴더 목록.
+        아무것도 옮기거나 고치지 않는다."""
+        return guard(vault.inbox_suggest, limit, offset)
+
+    @mcp.tool()
     def find_tasks(days: int = 30, since: str = "", until: str = "", tags: list[str] | None = None,
                    status: str = "open", include_occurrences: bool = False) -> dict:
         """Daily Note 의 작업을 날짜별 복사본까지 묶어 반환. status: open|done|all. 원본(origin)/최신(latest) 위치 포함."""

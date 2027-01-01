@@ -9,6 +9,8 @@ Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, �
 
 `plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소. Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.
 
+`inbox_suggest` — `/brain-inbox`용: Inbox(`inbox_folder`) 노트별 후보 폴더(비슷한 노트 기준)와 전체 폴더 목록. 아무것도 쓰지 않는다. 후보 정확도 기준선: `python -m eval.brain_inbox.run`(개수만 출력).
+
 `wiki_status` · `wiki_save` · `wiki_list` · `wiki_read` · `wiki_lint` · `wiki_forget` — LLM Wiki. 원문이 바뀌면 근거 절이 바뀐 개념만 다시 쓰고, 내용이 같은 채 옮긴 원문은 출처 경로만 바꾼다. 개념 노트는 Vault 밖 `wiki_dir`(기본: 색인 DB 옆 `wiki/`)에 쓰며 `writer` 설정과 무관하다. 원문은 읽기만 한다.
 
 ## 접근 정책

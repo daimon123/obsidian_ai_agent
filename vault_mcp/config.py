@@ -24,6 +24,7 @@ class Config:
     refresh_interval_sec: float = 30.0
     timezone: str = "Asia/Seoul"
     daily_folder: str = "00. Daily"
+    inbox_folder: str = "01. Inbox"
     daily_template: str = "998.Template/Daily 템플릿.md"
     daily_carryover_max: int = 40
     wiki_dir: Path | None = None  # LLM Wiki 위치 (Vault 밖). None 이면 색인 DB 옆 wiki/
@@ -53,6 +54,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         refresh_interval_sec=float(raw.get("refresh_interval_sec", 30)),
         timezone=str(raw.get("timezone", "Asia/Seoul")),
         daily_folder=str(raw.get("daily_folder", "00. Daily")),
+        inbox_folder=str(raw.get("inbox_folder", "01. Inbox")),
         daily_template=str(raw.get("daily_template", "998.Template/Daily 템플릿.md")),
         daily_carryover_max=int(raw.get("daily_carryover_max", 40)),
         wiki_dir=rel(raw["wiki_dir"]) if raw.get("wiki_dir") else None,

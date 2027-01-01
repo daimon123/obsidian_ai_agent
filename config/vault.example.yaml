@@ -26,6 +26,7 @@ refresh_interval_sec: 30       # 도구 호출 시 증분 색인 최소 간격
 timezone: Asia/Seoul
 daily_folder: "00. Daily"
 daily_template: "998.Template/Daily 템플릿.md"
+inbox_folder: "01. Inbox"      # /brain-inbox 가 위치를 제안할 폴더
 # wiki_dir: data/wiki          # LLM Wiki 위치(Vault 밖). 생략하면 index_db 옆 wiki/
 daily_carryover_max: 40        # ## 요약 > ### 이월 작업 에 쓸 최대 항목 수
 daily_task_tag: "task"         # 이 태그가 있는 할 일만 이월. "" 이면 모든 미완료 체크박스

@@ -10,6 +10,7 @@ from pathlib import Path
 import datetime as dt
 
 from . import daily as D
+from . import inbox as I
 from . import search as S
 from .change_store import ChangeError, ChangeStore
 from .config import Config, load_config
@@ -127,6 +128,13 @@ class Vault:
     def find_similar(self, path: str, limit: int = 10) -> list[dict]:
         self.refresh()
         return S.find_similar(self.idx, self._safe(path), min(int(limit), 30))
+
+    def inbox_suggest(self, limit: int = 10, offset: int = 0) -> dict:
+        self.refresh()
+        folder = norm_rel(self.cfg.inbox_folder)
+        if self.policy.is_denied(folder) or not (self.cfg.vault_path / folder).is_dir():
+            raise VaultError(f"Inbox 폴더를 찾을 수 없습니다: {folder}")
+        return I.suggest(self.idx, self.cfg, max(1, min(int(limit), 30)), max(0, int(offset)))
 
     def find_tasks(self, **kw) -> list[dict]:
         self.refresh()

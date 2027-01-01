@@ -81,13 +81,16 @@ def _run(idx: Index, match: str, folder: str, type_: str | None):
     return idx.db.execute(sql, args)
 
 
-def find_similar(idx: Index, rel: str, limit: int = 10) -> list[dict]:
+def find_similar(idx: Index, rel: str, limit: int = 10, skip=None, title: bool = False) -> list[dict]:
+    """skip(경로, type) 이 참인 문서는 후보에서 뺀다."""
     row = idx.db.execute("SELECT id,tags,type FROM notes WHERE path=?", (rel,)).fetchone()
     if not row:
         return []
     text = split_frontmatter((idx.root / rel).read_text(encoding="utf-8-sig", errors="replace"))[1]
     cnt = Counter(w for w in words(text) if len(w) >= 2 and w not in STOP and not w.isdigit())
     top = [w for w, _ in cnt.most_common(12)]
+    if title:   # 짧은 노트는 제목이 가장 큰 단서다
+        top = list(dict.fromkeys(top + [w for w in words(Path(rel).stem) if len(w) >= 2]))
     my_tags = set(json.loads(row["tags"] or "[]"))
     terms = query_terms(" ".join(top)) or []
     if not terms:
@@ -96,10 +99,12 @@ def find_similar(idx: Index, rel: str, limit: int = 10) -> list[dict]:
         "SELECT n.path, n.title, n.type, n.tags, bm25(notes_fts, 5.0, 1.0) AS rank "
         "FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid WHERE notes_fts MATCH ? "
         "AND n.path != ? AND n.daily_date IS NULL ORDER BY rank LIMIT ?",
-        (" OR ".join(terms), rel, limit * 3)).fetchall()
+        (" OR ".join(terms), rel, limit * 3 if skip is None else -1)).fetchall()
     out = []
     for r in rows:
-        if readable_body(idx, r["path"]) is None:
+        if skip and (len(out) >= limit * 3):
+            break
+        if (skip and skip(r["path"], r["type"])) or readable_body(idx, r["path"]) is None:
             continue
         shared = sorted(my_tags & set(json.loads(r["tags"] or "[]")))
         out.append({"path": r["path"], "title": r["title"], "type": r["type"],
