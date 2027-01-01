@@ -60,7 +60,8 @@ class DailyTest(unittest.TestCase):
         w(self.root, "00. Daily/2025/2025-01-01 수.md", "- [ ] 너무 오래된 일\n")   # 30일 밖
         w(self.root, "04. Resource/Personal/비밀.md", "- [ ] 비밀 작업\n")
         self.cfg = Config(vault_path=self.root, db_path=t / "i.sqlite", change_store=t / "store",
-                          writer=True, refresh_interval_sec=0)
+                          writer=True, refresh_interval_sec=0,
+                          daily_task_tag="")   # 태그 필터는 아래 전용 테스트에서
         self.v = Vault(self.cfg)
         self.v.refresh(force=True)
         self.today = "2026-11-05"
@@ -230,6 +231,25 @@ class DailyTest(unittest.TestCase):
         body = [x.split(" — ")[0] for x in r["preview"][:-1]]
         self.assertEqual(body, [f"- 최근 일 {i:02d}" for i in range(1, 12)])   # 같은 날은 적은 순서
         self.assertEqual(r["hidden"], 1)                                        # 밀리는 것은 오래된 일
+
+    # --- #task 필터 ----------------------------------------------------------
+    def test_only_task_tag_is_carried(self):
+        self.cfg.daily_task_tag = "task"
+        self._only(("2026-11-02 월", "- [ ] 대상 작업 #task #job\n- [ ] 태그 없는 일\n- [ ] 다른 태그 #job\n"
+                                    "- [ ] 비슷한 태그 #tasks\n- [ ] 코드 안 `#task` 설명\n"))
+        r = self.v.daily_start(self.today, dry_run=True)
+        self.assertEqual(r["preview"], ["- 대상 작업 #task #job — [[2026-11-02 월]]"])
+        self.assertEqual((r["carryover_total"], r["excluded_untagged"], r["excluded_already_in_note"]), (1, 4, 0))
+
+    def test_task_tag_latest_record_decides(self):
+        self.cfg.daily_task_tag = "task"
+        self._only(("2026-11-02 월", "- [ ] 끝낸 일 #task\n- [ ] 나중에 태그 붙인 일\n"),
+                   ("2026-11-03 화", "- [x] 끝낸 일\n- [ ] 나중에 태그 붙인 일 #task\n"))
+        r = self.v.daily_start(self.today, dry_run=True)
+        self.assertEqual(r["preview"], ["- 나중에 태그 붙인 일 #task — [[2026-11-02 월]] (2회 이월)"])
+
+    def test_task_tag_is_default(self):
+        self.assertEqual(Config(vault_path=self.root).daily_task_tag, "task")
 
     def test_old_index_is_rebuilt_once(self):
         self._only(("2026-11-02 월", "- [ ] ==주간== 보고\n"))

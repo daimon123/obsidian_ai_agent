@@ -26,6 +26,7 @@ class Config:
     daily_folder: str = "00. Daily"
     daily_template: str = "998.Template/Daily 템플릿.md"
     daily_carryover_max: int = 40
+    daily_task_tag: str = "task"  # 이 태그가 있는 할 일만 이월. "" 이면 전부
 
 
 def load_config(path: str | os.PathLike | None = None) -> Config:
@@ -53,4 +54,5 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         daily_folder=str(raw.get("daily_folder", "00. Daily")),
         daily_template=str(raw.get("daily_template", "998.Template/Daily 템플릿.md")),
         daily_carryover_max=int(raw.get("daily_carryover_max", 40)),
+        daily_task_tag=str(raw.get("daily_task_tag", "task") or "").lstrip("#"),
     )

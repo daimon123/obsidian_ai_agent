@@ -13,7 +13,7 @@ from . import search as S
 from .change_store import ChangeError, ChangeStore
 from .config import Config, load_config
 from .index import Index
-from .parser import parse_note, split_frontmatter, strip_emphasis
+from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
 
 
@@ -195,7 +195,7 @@ class Vault:
         """오늘 Daily Note 를 만들고(없으면) `## 요약 > ### 이월 작업`만 갱신한다.
 
         이월 작업 = 최근 `days`일 Daily 에서 가장 최근 등장분이 미완료인 작업(날짜별 복사본은 하나로 묶음)
-        중 오늘 노트에 이미 있는 작업(템플릿의 정기 항목 포함)을 뺀 것. 체크박스 없는 목록이라
+        중 `daily_task_tag`(기본 #task)가 있고, 오늘 노트에 이미 없는 작업(템플릿의 정기 항목 포함). 체크박스 없는 목록이라
         Tasks 플러그인 쿼리와 `find_tasks`에 다시 잡히지 않으므로 몇 번을 실행해도 결과가 같다.
         """
         d = dt.date.fromisoformat(date) if date else self.today()
@@ -211,7 +211,11 @@ class Vault:
 
         present = {t.norm for t in parse_note(base).tasks if t.status == "open"}
         groups = S.find_tasks(self.idx, until=d.isoformat(), days=days, status="open")
-        items = [g for g in groups if g["norm"] not in present]
+        fresh = [g for g in groups if g["norm"] not in present]
+        # 태그는 가장 최근 기록(g["text"]) 기준. 인라인 코드 안의 #task 는 태그가 아니다.
+        tag = self.cfg.daily_task_tag.lower()
+        items = [g for g in fresh if not tag or tag in
+                 (t.lower() for t in TAG_RE.findall(INLINE_CODE_RE.sub(" ", g["text"])))]
         # 최근에 처음 적은 작업부터. 같은 날은 노트에 적힌 순서(줄 번호는 숫자로 비교)
         items.sort(key=lambda g: (g["origin"].rsplit(":", 1)[0], int(g["origin"].rsplit(":", 1)[1])))
         items.sort(key=lambda g: g["first_seen"], reverse=True)
@@ -227,7 +231,8 @@ class Vault:
 
         res = {"date": d.isoformat(), "path": rel, "created": not existed, "changed": (new != old),
                "carryover_total": len(items), "shown": len(shown), "hidden": hidden,
-               "excluded_already_in_note": len(groups) - len(items), "dry_run": dry_run, "plan_id": None}
+               "excluded_already_in_note": len(groups) - len(fresh),
+               "excluded_untagged": len(fresh) - len(items), "dry_run": dry_run, "plan_id": None}
         if dry_run:
             res["preview"] = lines
             return res

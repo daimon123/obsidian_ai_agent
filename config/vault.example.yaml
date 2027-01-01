@@ -27,3 +27,4 @@ timezone: Asia/Seoul
 daily_folder: "00. Daily"
 daily_template: "998.Template/Daily 템플릿.md"
 daily_carryover_max: 40        # ## 요약 > ### 이월 작업 에 쓸 최대 항목 수
+daily_task_tag: "task"         # 이 태그가 있는 할 일만 이월. "" 이면 모든 미완료 체크박스
