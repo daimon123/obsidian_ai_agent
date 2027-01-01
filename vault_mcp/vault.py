@@ -11,6 +11,7 @@ import datetime as dt
 
 from . import daily as D
 from . import inbox as I
+from . import review as R
 from . import search as S
 from .change_store import ChangeError, ChangeStore
 from .config import Config, load_config
@@ -135,6 +136,17 @@ class Vault:
         if self.policy.is_denied(folder) or not (self.cfg.vault_path / folder).is_dir():
             raise VaultError(f"Inbox 폴더를 찾을 수 없습니다: {folder}")
         return I.suggest(self.idx, self.cfg, max(1, min(int(limit), 30)), max(0, int(offset)))
+
+    def vault_review(self, section: str = "", limit: int = 20, offset: int = 0) -> dict:
+        self.refresh()
+        if section and section not in R.SECTIONS:
+            raise VaultError(f"section 은 {', '.join(R.SECTIONS)} 중 하나입니다")
+        found = R.report(self.idx, self.cfg)
+        if not section:
+            return {"counts": {k: len(v) for k, v in found.items()}}
+        start = max(0, int(offset))
+        return {"section": section, "total": len(found[section]),
+                "items": found[section][start:start + max(1, min(int(limit), 100))]}
 
     def find_tasks(self, **kw) -> list[dict]:
         self.refresh()

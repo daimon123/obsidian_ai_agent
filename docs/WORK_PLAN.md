@@ -126,6 +126,8 @@ Vault의 Tasks 전역 필터가 `#task`로 정해졌다. `/daily-start`는 태�
 
 남은 것: 모델 추천 평가, `/brain-review`, `/para-organize`.
 
+`/brain-review` 1차 구현(2027-01-02): `vault_review` 도구와 `skills/brain-review/SKILL.md`. 빈 노트·끊어진 링크·연결 없는 노트·같은 제목을 보고만 한다. 테스트 100개 통과(개발 VM). 실제 Vault 사본에서 개수만 확인: 빈 노트 22, 끊어진 링크 18, 연결 없는 노트 3, 같은 제목 1. 서버 확인은 남았다. 6번의 남은 기능은 `/para-organize`다.
+
 ## 4. 추가 결정과 중단 기준
 
 | 확인 필요 | 결정 전 적용할 기준 |

@@ -64,6 +64,12 @@ def build_server(vault: Vault):
         return guard(vault.inbox_suggest, limit, offset)
 
     @mcp.tool()
+    def vault_review(section: str = "", limit: int = 20, offset: int = 0) -> dict:
+        """/brain-review: section 없이 부르면 항목별 개수. section: empty(빈 노트), broken_links(끊어진 링크),
+        orphans(연결 없는 노트), duplicate_titles(같은 제목). 아무것도 고치거나 지우지 않는다."""
+        return guard(vault.vault_review, section, limit, offset)
+
+    @mcp.tool()
     def find_tasks(days: int = 30, since: str = "", until: str = "", tags: list[str] | None = None,
                    status: str = "open", include_occurrences: bool = False) -> dict:
         """Daily Note 의 작업을 날짜별 복사본까지 묶어 반환. status: open|done|all. 원본(origin)/최신(latest) 위치 포함."""
