@@ -72,6 +72,32 @@ def build_server(vault: Vault):
         return guard(vault.daily_start, date or None, days, None, dry_run)
 
     @mcp.tool()
+    def wiki_status(path: str) -> dict:
+        """LLM Wiki: 원문 노트가 new/changed/unchanged 인지, 원문 해시·절 제목·기존 개념 이름."""
+        return guard(vault.wiki_status, path)
+
+    @mcp.tool()
+    def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
+        """원문 1건의 개념 노트 전체를 저장(Vault 밖). concepts: {name, summary, body, sections[원문 절 제목]}.
+        source_hash 는 wiki_status 값. 빠진 기존 개념은 삭제된다. 원문이 같으면 아무것도 쓰지 않는다."""
+        return guard(vault.wiki_save, path, source_hash, concepts)
+
+    @mcp.tool()
+    def wiki_list() -> dict:
+        """개념 노트 목록(이름·요약·원문·outdated). 원문을 읽을 수 없는 개념은 제외."""
+        return guard(vault.wiki_list)
+
+    @mcp.tool()
+    def wiki_read(name: str) -> dict:
+        """개념 노트 하나 읽기."""
+        return guard(vault.wiki_read, name)
+
+    @mcp.tool()
+    def wiki_lint() -> dict:
+        """점검: 원문이 바뀐 개념, 원문을 읽을 수 없는 개념, 파일이 없는 개념."""
+        return guard(vault.wiki_lint)
+
+    @mcp.tool()
     def plan_change(ops: list[dict], command: str = "", summary: str = "") -> dict:
         """변경 계획 생성(Vault 는 바뀌지 않음). ops 항목: {op: create|modify|move|delete, path, content?, to?}.
         Diff 와 plan_id 를 반환한다. 사용자 승인 후 apply_change 로 반영."""

@@ -40,7 +40,8 @@ Obsidian에 업무·학습 기록을 꾸준히 쌓고 있지만, **쌓인 기록
 | 변경 계획·적용·되돌리기 | 🟡 코드 완성 | 테스트 Vault에서만 검증 |
 | `/daily-close` | ⬜ 예정 | |
 | `/para-organize`, `/brain-setup`, `/brain-inbox`, `/brain-review` | ⬜ 예정 | |
-| LLM Wiki, 변경 추적·RAG | ⬜ 예정 | |
+| `/llm-wiki` | 🟡 시험 중 | 원문 1건 → 개념 노트(Vault 밖) |
+| 변경 추적·RAG | ⬜ 예정 | |
 | 서버 자동 실행, PC 전달, 텔레그램, 외부 서비스 연동 | ⬜ 예정 | |
 
 기본값은 `writer: false`이며, 이 상태에서는 Vault에 아무것도 쓰지 않습니다.
@@ -99,7 +100,8 @@ flowchart TB
 ├─ vault_mcp/            # Python MCP 서버와 점검용 CLI (자세한 내용은 vault_mcp/README.md)
 ├─ skills/
 │  ├─ daily-note/SKILL.md
-│  └─ vault-ask/SKILL.md
+│  ├─ vault-ask/SKILL.md
+│  └─ llm-wiki/SKILL.md
 ├─ config/
 │  ├─ vault.example.yaml
 │  └─ vault.local.yaml   # 개인 설정 (git 제외)

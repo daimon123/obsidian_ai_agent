@@ -9,6 +9,8 @@ Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, �
 
 `plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소. Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.
 
+`wiki_status` · `wiki_save` · `wiki_list` · `wiki_read` · `wiki_lint` — LLM Wiki. 개념 노트는 Vault 밖 `wiki_dir`(기본: 색인 DB 옆 `wiki/`)에 쓰며 `writer` 설정과 무관하다. 원문은 읽기만 한다.
+
 ## 접근 정책
 - `denylist`(폴더 또는 파일 경로, 기본 `04. Resource/Personal`)와 시스템 폴더(`.obsidian` 등): 색인·검색·읽기 모두 거부
 - `ai: false` frontmatter 문서: 색인에서 제외, 읽기 거부

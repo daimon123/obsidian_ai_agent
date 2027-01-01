@@ -1,6 +1,7 @@
 """읽기 전용 Vault API. MCP 서버와 CLI 가 공통으로 사용한다."""
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections import Counter
@@ -15,6 +16,7 @@ from .config import Config, load_config
 from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
+from .wiki import Wiki, WikiError
 
 
 class VaultError(Exception):
@@ -131,6 +133,80 @@ class Vault:
         # 끝 날짜의 기본값은 서버 시계(UTC 등)가 아니라 설정 시간대의 오늘
         kw["today"] = kw.get("today") or self.today().isoformat()
         return S.find_tasks(self.idx, **kw)
+
+    # ---- LLM Wiki: 원문은 읽기만 하고 개념 노트는 Vault 밖에 쓴다 (writer 설정과 무관) ----
+    def _wiki(self) -> Wiki:
+        d = Path(self.cfg.wiki_dir or Path(self.cfg.db_path).parent / "wiki").resolve()
+        vault = self.cfg.vault_path.resolve()
+        if d == vault or vault in d.parents:
+            raise VaultError("wiki_dir 는 Vault 밖이어야 합니다")
+        return Wiki(d)
+
+    def _source(self, path: str) -> tuple[str, str, list[str]]:
+        """(상대 경로, 해시, 절 제목). 접근할 수 없는 원문은 VaultError."""
+        r = self.read_note(path, max_chars=10 ** 7)
+        digest = hashlib.sha256((self.cfg.vault_path / r["path"]).read_bytes()).hexdigest()
+        titles = [t for _, _, t in D.headings(r["content"].replace("\r\n", "\n").split("\n"))]
+        return r["path"], digest, list(dict.fromkeys(titles))
+
+    def _available(self, source: str) -> str | None:
+        """지금 읽을 수 있는 원문의 해시. 없거나 비공개면 None."""
+        try:
+            return self._source(source)[1]
+        except (VaultError, OSError):
+            return None
+
+    def wiki_status(self, path: str) -> dict:
+        wiki = self._wiki()
+        rel, digest, sections = self._source(path)
+        e = wiki.load().get(rel)
+        same = bool(e) and e["hash"] == digest and all(wiki.page(n).is_file() for n in e["concepts"])
+        state = "new" if not e else "unchanged" if same else "changed"
+        return {"source": rel, "state": state, "source_hash": digest, "sections": sections,
+                "concepts": list(e["concepts"]) if e else []}
+
+    def wiki_save(self, path: str, source_hash: str, concepts: list[dict]) -> dict:
+        wiki = self._wiki()
+        st = self.wiki_status(path)
+        if source_hash != st["source_hash"]:
+            raise VaultError("원문이 그 사이 바뀌었습니다. wiki_status 부터 다시 하세요")
+        if st["state"] == "unchanged":
+            return {"state": "unchanged", "created": [], "updated": [], "removed": []}
+        try:
+            items = wiki.validate(st["source"], st["sections"], concepts)
+        except WikiError as e:
+            raise VaultError(str(e)) from e
+        return wiki.save(st["source"], source_hash, items, self.today())
+
+    def wiki_list(self) -> dict:
+        out = []
+        for src, e in self._wiki().load().items():
+            digest = self._available(src)
+            if digest is None:
+                continue
+            out += [{"name": n, "summary": s, "source": src, "outdated": digest != e["hash"]}
+                    for n, s in e["concepts"].items()]
+        return {"concepts": out}
+
+    def wiki_read(self, name: str) -> dict:
+        found = next((c for c in self.wiki_list()["concepts"] if c["name"] == name), None)
+        if not found or not self._wiki().page(name).is_file():
+            raise VaultError("개념 노트가 없거나 원문을 읽을 수 없습니다")
+        return {**found, "content": self._wiki().page(name).read_text(encoding="utf-8")}
+
+    def wiki_lint(self) -> dict:
+        wiki = self._wiki()
+        data, res = wiki.load(), {"outdated": [], "unavailable_source": [], "missing_page": []}
+        for src, e in data.items():
+            digest = self._available(src)
+            for n in e["concepts"]:
+                if digest is None:
+                    res["unavailable_source"].append(n)
+                elif digest != e["hash"]:
+                    res["outdated"].append(n)
+                if not wiki.page(n).is_file():
+                    res["missing_page"].append(n)
+        return res
 
     def vault_stats(self, sample: int = 20) -> dict:
         self.refresh()
