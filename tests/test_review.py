@@ -30,6 +30,7 @@ class ReviewTest(unittest.TestCase):
         w(self.root, "03. Area/A/제목만.md", "---\ntype: note\n---\n# 제목\n\n")
         w(self.root, "03. Area/B/외톨이.md", "[[없는 노트]]\n")
         w(self.root, "01. Inbox/빈 메모.md", "")
+        w(self.root, "01. Inbox/링크 모음.md", "## [사이트](https://example.com)\n")
         w(self.root, "00. Daily/2026/2026-12-01 화.md", "")
         w(self.root, "04. Resource/Personal/비밀.md", "")
         w(self.root, "03. Area/A/비공개.md", "---\nai: false\n---\n")
@@ -44,7 +45,7 @@ class ReviewTest(unittest.TestCase):
 
     def test_summary_counts_each_section(self):
         self.assertEqual(self.v.vault_review()["counts"],
-                         {"empty": 2, "broken_links": 1, "orphans": 3, "duplicate_titles": 1})
+                         {"empty": 2, "broken_links": 1, "orphans": 3, "duplicate_titles": 1, "missing_attachments": 0})
 
     def test_empty_includes_heading_only_notes_but_not_daily_or_private(self):
         self.assertEqual(self.items("empty"), ["01. Inbox/빈 메모.md", "03. Area/A/제목만.md"])
@@ -52,6 +53,21 @@ class ReviewTest(unittest.TestCase):
     def test_broken_links_are_grouped_and_restricted_links_are_not_broken(self):
         self.assertEqual(self.items("broken_links"), [
             {"target": "없는 노트", "count": 2, "sources": ["03. Area/A/연결됨.md", "03. Area/B/외톨이.md"]}])
+
+    def test_missing_attachments_are_reported_apart_from_note_links(self):
+        # 서버는 첨부를 내려받지 않으므로 노트 링크와 섞으면 목록을 쓸 수 없다
+        w(self.root, "03. Area/A/연결됨.md", "![[Pasted image 1.png]] [[없는 노트]] [[v1.2 계획]]\n")
+        self.assertEqual([x["target"] for x in self.items("broken_links")], ["없는 노트", "v1.2 계획"])
+        self.assertEqual([x["target"] for x in self.items("missing_attachments")], ["Pasted image 1.png"])
+
+    def test_attachment_only_note_is_an_orphan_with_or_without_the_file(self):
+        w(self.root, "03. Area/A/외톨이.md", "![[그림.png]]\n")
+        before = self.items("orphans")
+        (self.root / "999.Attached").mkdir()
+        (self.root / "999.Attached" / "그림.png").write_bytes(b"x")
+        self.v.refresh(force=True)
+        self.assertIn("03. Area/A/외톨이.md", before)
+        self.assertEqual(self.items("orphans"), before)
 
     def test_orphans_and_duplicate_titles(self):
         # 끊어진 링크만 있는 노트도 연결 없는 노트다. Inbox 는 /brain-inbox 가 본다

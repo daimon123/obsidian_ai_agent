@@ -66,7 +66,8 @@ def build_server(vault: Vault):
     @mcp.tool()
     def vault_review(section: str = "", limit: int = 20, offset: int = 0) -> dict:
         """/brain-review: section 없이 부르면 항목별 개수. section: empty(빈 노트), broken_links(끊어진 링크),
-        orphans(연결 없는 노트), duplicate_titles(같은 제목). 아무것도 고치거나 지우지 않는다."""
+        orphans(연결 없는 노트), duplicate_titles(같은 제목),
+        missing_attachments(없는 첨부. 서버는 첨부를 동기화하지 않는다). 아무것도 고치거나 지우지 않는다."""
         return guard(vault.vault_review, section, limit, offset)
 
     @mcp.tool()

@@ -10,7 +10,7 @@ description: Obsidian Vault 점검 보고. /brain-review 로 빈 노트, 끊어�
 ## /brain-review
 
 1. `vault_review()`로 항목별 개수를 받는다.
-2. 개수가 0이 아닌 항목마다 `vault_review(section, limit=5)`를 부른다.
+2. `missing_attachments`를 뺀, 개수가 0이 아닌 항목마다 `vault_review(section, limit=5)`를 부른다. 없는 첨부는 개수만 한 줄로 알린다. 서버는 첨부 파일을 동기화하지 않으므로 PC에는 있을 수 있다. 사용자가 요청할 때만 목록을 보여 준다.
 3. 아래 형식으로 답한다. 사용자가 한 항목을 더 보자고 하면 `offset`으로 이어서 보여 준다.
 
 연결할 곳을 물으면 `find_similar`로 후보를 찾아 제안한다.
@@ -31,6 +31,8 @@ Vault 점검 (고친 노트 없음)
 
 같은 제목 <개수>건
 - <title>: <paths>
+
+없는 첨부 <개수>건 (서버는 첨부를 동기화하지 않음)
 
 먼저 할 일: <1~2문장>
 ```
