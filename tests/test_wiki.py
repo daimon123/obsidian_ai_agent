@@ -167,6 +167,24 @@ class WikiTest(unittest.TestCase):
         self.assertEqual([p.stem for p in (self.wiki / "concepts").glob("*.md")], ["남는 개념"])
         self.assertNotIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
 
+    def test_uncovered_sections_are_reported(self):
+        self.assertEqual(self.save(concept("배포 컨트롤러"))["uncovered"], ["상태셋"])
+        self.assertEqual(self.v.wiki_status(SRC)["uncovered"], ["상태셋"])
+
+    def test_concept_for_uncovered_section_can_be_added_while_unchanged(self):
+        self.save(concept("배포 컨트롤러"))
+        kept = self.page("배포 컨트롤러")
+        r = self.save(concept("배포 컨트롤러", body="무시"), concept("상태 컨트롤러", sections=["상태셋"]),
+                      concept("중복 개념"))
+        self.assertEqual((r["created"], r["updated"], r["removed"], r["uncovered"]), (["상태 컨트롤러"], [], [], []))
+        self.assertEqual(self.page("배포 컨트롤러"), kept)
+        self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
+
+    def test_parent_and_child_sections_cover_each_other_sensibly(self):
+        w(self.root, SRC, "# 노출\n## 포트\n설명\n# 묶음\n## 하위\n설명\n# 빈 절\n")
+        r = self.save(concept("노출", sections=["노출"]), concept("하위", sections=["하위"]))
+        self.assertEqual(r["uncovered"], [])
+
     def test_stale_hash_is_rejected(self):
         h = self.v.wiki_status(SRC)["source_hash"]
         w(self.root, SRC, TEXT + "\n그 사이 수정\n")

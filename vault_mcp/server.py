@@ -81,7 +81,8 @@ def build_server(vault: Vault):
     def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
         """원문 1건의 개념 노트 저장(Vault 밖). concepts: {name, summary, body, sections[원문 절 제목]}.
         source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
-        moved 면 concepts=[] 로 출처 경로만 바꾼다. 원문이 같으면 아무것도 쓰지 않는다."""
+        moved 면 concepts=[] 로 출처 경로만 바꾼다. uncovered 는 어떤 개념에도 반영되지 않은 절이다.
+        원문이 같으면 uncovered 절을 다루는 새 개념만 추가하고, 그 밖에는 아무것도 쓰지 않는다."""
         return guard(vault.wiki_save, path, source_hash, concepts)
 
     @mcp.tool()
