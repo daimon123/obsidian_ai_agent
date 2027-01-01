@@ -73,13 +73,15 @@ def build_server(vault: Vault):
 
     @mcp.tool()
     def wiki_status(path: str) -> dict:
-        """LLM Wiki: 원문 노트가 new/changed/unchanged 인지, 원문 해시·절 제목·기존 개념 이름."""
+        """LLM Wiki: 원문 노트가 new/changed/moved/unchanged 인지, 원문 해시·절 제목·기존 개념 이름.
+        changed 면 changed_sections, 다시 쓸 개념(stale), 그대로 둘 개념(keep)도 알려준다."""
         return guard(vault.wiki_status, path)
 
     @mcp.tool()
     def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
-        """원문 1건의 개념 노트 전체를 저장(Vault 밖). concepts: {name, summary, body, sections[원문 절 제목]}.
-        source_hash 는 wiki_status 값. 빠진 기존 개념은 삭제된다. 원문이 같으면 아무것도 쓰지 않는다."""
+        """원문 1건의 개념 노트 저장(Vault 밖). concepts: {name, summary, body, sections[원문 절 제목]}.
+        source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
+        moved 면 concepts=[] 로 출처 경로만 바꾼다. 원문이 같으면 아무것도 쓰지 않는다."""
         return guard(vault.wiki_save, path, source_hash, concepts)
 
     @mcp.tool()
@@ -96,6 +98,11 @@ def build_server(vault: Vault):
     def wiki_lint() -> dict:
         """점검: 원문이 바뀐 개념, 원문을 읽을 수 없는 개념, 파일이 없는 개념."""
         return guard(vault.wiki_lint)
+
+    @mcp.tool()
+    def wiki_forget() -> dict:
+        """원문이 삭제됐거나 비공개가 된 개념 노트를 지운다. 사용자가 요청할 때만."""
+        return guard(vault.wiki_forget)
 
     @mcp.tool()
     def plan_change(ops: list[dict], command: str = "", summary: str = "") -> dict:

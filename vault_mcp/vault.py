@@ -16,7 +16,7 @@ from .config import Config, load_config
 from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
-from .wiki import Wiki, WikiError
+from .wiki import PREAMBLE, Wiki, WikiError
 
 
 class VaultError(Exception):
@@ -142,12 +142,21 @@ class Vault:
             raise VaultError("wiki_dir 는 Vault 밖이어야 합니다")
         return Wiki(d)
 
-    def _source(self, path: str) -> tuple[str, str, list[str]]:
-        """(상대 경로, 해시, 절 제목). 접근할 수 없는 원문은 VaultError."""
+    def _source(self, path: str) -> tuple[str, str, dict[str, str]]:
+        """(상대 경로, 해시, {절 제목: 절 해시}). 접근할 수 없는 원문은 VaultError."""
         r = self.read_note(path, max_chars=10 ** 7)
         digest = hashlib.sha256((self.cfg.vault_path / r["path"]).read_bytes()).hexdigest()
-        titles = [t for _, _, t in D.headings(r["content"].replace("\r\n", "\n").split("\n"))]
-        return r["path"], digest, list(dict.fromkeys(titles))
+        lines = r["content"].replace("\r\n", "\n").split("\n")
+        heads = D.headings(lines)
+        parts: dict[str, list[str]] = {}
+        if heads and any(x.strip() for x in lines[:heads[0][0]]):
+            parts[PREAMBLE] = lines[:heads[0][0]]
+        for k, (i, level, title) in enumerate(heads):   # 절은 하위 절을 포함한다
+            end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
+            parts.setdefault(title, []).extend(lines[i + 1:end])
+        sections = {t: hashlib.sha256("\n".join(x.rstrip() for x in body).strip().encode()).hexdigest()
+                    for t, body in parts.items()}
+        return r["path"], digest, sections
 
     def _available(self, source: str) -> str | None:
         """지금 읽을 수 있는 원문의 해시. 없거나 비공개면 None."""
@@ -156,14 +165,30 @@ class Vault:
         except (VaultError, OSError):
             return None
 
+    def _moved_from(self, data: dict, digest: str) -> str | None:
+        """같은 내용의 옛 원문이 사라졌으면 그 경로(후보가 하나일 때만)."""
+        gone = [s for s, e in data.items() if e["hash"] == digest and not (self.cfg.vault_path / s).exists()]
+        return gone[0] if len(gone) == 1 else None
+
     def wiki_status(self, path: str) -> dict:
         wiki = self._wiki()
         rel, digest, sections = self._source(path)
-        e = wiki.load().get(rel)
-        same = bool(e) and e["hash"] == digest and all(wiki.page(n).is_file() for n in e["concepts"])
-        state = "new" if not e else "unchanged" if same else "changed"
-        return {"source": rel, "state": state, "source_hash": digest, "sections": sections,
-                "concepts": list(e["concepts"]) if e else []}
+        data = wiki.load()
+        e = data.get(rel)
+        res = {"source": rel, "source_hash": digest, "sections": list(sections),
+               "concepts": list(e["concepts"]) if e else []}
+        if not e:
+            old = self._moved_from(data, digest)
+            if old:
+                return {**res, "state": "moved", "moved_from": old, "concepts": list(data[old]["concepts"])}
+            return {**res, "state": "new"}
+        if e["hash"] == digest and all(wiki.page(n).is_file() for n in e["concepts"]):
+            if "sections" not in e:
+                wiki.record_sections(rel, sections)
+            return {**res, "state": "unchanged"}
+        stale, before = wiki.stale(rel, sections), e.get("sections") or {}
+        return {**res, "state": "changed", "stale": stale, "keep": [n for n in e["concepts"] if n not in stale],
+                "changed_sections": [t for t, h in sections.items() if before.get(t) != h]}
 
     def wiki_save(self, path: str, source_hash: str, concepts: list[dict]) -> dict:
         wiki = self._wiki()
@@ -172,11 +197,26 @@ class Vault:
             raise VaultError("원문이 그 사이 바뀌었습니다. wiki_status 부터 다시 하세요")
         if st["state"] == "unchanged":
             return {"state": "unchanged", "created": [], "updated": [], "removed": []}
+        if st["state"] == "moved":
+            wiki.move(st["moved_from"], st["source"], self.today())
+            return {"state": "moved", "created": [], "updated": [], "removed": []}
+        rel, digest, sections = self._source(path)
+        kept = st.get("keep", [])
+        low = {n.lower() for n in kept}   # 근거 절이 그대로인 개념은 다시 받아도 쓰지 않는다
+        concepts = [c for c in concepts if str(c.get("name", "")).strip().lower() not in low]
         try:
-            items = wiki.validate(st["source"], st["sections"], concepts)
+            items = wiki.validate(rel, list(sections), concepts, kept)
         except WikiError as e:
             raise VaultError(str(e)) from e
-        return wiki.save(st["source"], source_hash, items, self.today())
+        return wiki.save(rel, digest, sections, items, kept, self.today())
+
+    def wiki_forget(self) -> dict:
+        """원문이 없거나 비공개가 된 개념 노트를 지운다(파생 자료만)."""
+        if not self.cfg.vault_path.is_dir():
+            raise VaultError("Vault 폴더를 찾을 수 없어 아무것도 지우지 않았습니다")
+        wiki = self._wiki()
+        gone = [s for s in wiki.load() if self._available(s) is None]
+        return {"removed": wiki.forget(gone, self.today())}
 
     def wiki_list(self) -> dict:
         out = []

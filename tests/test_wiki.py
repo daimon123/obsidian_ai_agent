@@ -1,5 +1,6 @@
 """LLM Wiki: 원문 1건 → 개념 노트. 가상 자료만 쓴다."""
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,11 +83,89 @@ class WikiTest(unittest.TestCase):
 
     def test_changed_source_updates_and_removes_dropped_concepts(self):
         self.save(concept("배포 컨트롤러"), concept("옛 개념"))
-        w(self.root, SRC, TEXT + "\n추가\n")
+        w(self.root, SRC, TEXT.replace("무상태 앱을", "상태 없는 앱을"))
         r = self.save(concept("배포 컨트롤러", body="새 설명"), concept("새 개념"))
         self.assertEqual((r["created"], r["updated"], r["removed"]), (["새 개념"], ["배포 컨트롤러"], ["옛 개념"]))
         self.assertEqual(sorted(p.stem for p in (self.wiki / "concepts").glob("*.md")), ["배포 컨트롤러", "새 개념"])
         self.assertIn("새 설명", self.v.wiki_read("배포 컨트롤러")["content"])
+
+    def two(self):
+        self.save(concept("배포 컨트롤러"), concept("상태 컨트롤러", sections=["상태셋"]))
+
+    def page(self, name):
+        p = self.wiki / "concepts" / f"{name}.md"
+        return p.stat().st_mtime_ns, p.read_text(encoding="utf-8")
+
+    def test_only_concepts_of_changed_sections_are_rewritten(self):
+        self.two()
+        kept = self.page("배포 컨트롤러")
+        w(self.root, SRC, TEXT + "\n추가\n")
+        st = self.v.wiki_status(SRC)
+        self.assertEqual((st["changed_sections"], st["stale"], st["keep"]),
+                         (["상태셋"], ["상태 컨트롤러"], ["배포 컨트롤러"]))
+        r = self.save(concept("배포 컨트롤러", body="무시"), concept("상태 컨트롤러", body="새", sections=["상태셋"]))
+        self.assertEqual((r["updated"], r["kept"], r["removed"]), (["상태 컨트롤러"], ["배포 컨트롤러"], []))
+        self.assertEqual(self.page("배포 컨트롤러"), kept)
+        self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
+
+    def test_kept_concepts_need_not_be_resent(self):
+        self.two()
+        w(self.root, SRC, TEXT + "\n# 새 절\n내용\n")
+        self.assertEqual(self.v.wiki_status(SRC)["stale"], [])
+        r = self.save()
+        self.assertEqual((r["updated"], r["removed"], len(r["kept"])), ([], [], 2))
+        self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
+
+    def test_concept_of_removed_section_is_removed_when_not_resent(self):
+        self.two()
+        w(self.root, SRC, TEXT.split("# 상태셋")[0])
+        self.assertEqual(self.save()["removed"], ["상태 컨트롤러"])
+
+    def test_preamble_is_a_section(self):
+        w(self.root, SRC, "요약표\n\n" + TEXT.split("---\n", 2)[2])
+        self.assertEqual(self.v.wiki_status(SRC)["sections"][0], "(머리말)")
+        self.save(concept("요약", sections=["(머리말)"]), concept("배포 컨트롤러"))
+        w(self.root, SRC, "바뀐 요약표\n\n" + TEXT.split("---\n", 2)[2])
+        self.assertEqual(self.v.wiki_status(SRC)["stale"], ["요약"])
+
+    def test_manifest_without_section_hashes_is_backfilled(self):
+        self.two()
+        m = self.wiki / "manifest.json"
+        d = json.loads(m.read_text(encoding="utf-8"))
+        del d[SRC]["sections"], d[SRC]["used"]
+        m.write_text(json.dumps(d), encoding="utf-8")
+        self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
+        w(self.root, SRC, TEXT + "\n추가\n")
+        self.assertEqual(self.v.wiki_status(SRC)["stale"], ["상태 컨트롤러"])
+
+    def test_moved_source_is_relinked_without_rewriting(self):
+        self.two()
+        (self.root / "a").mkdir()
+        (self.root / SRC).rename(self.root / "a/moved.md")
+        st = self.v.wiki_status("a/moved.md")
+        self.assertEqual((st["state"], st["moved_from"]), ("moved", SRC))
+        self.assertEqual(self.v.wiki_save("a/moved.md", st["source_hash"], [])["state"], "moved")
+        page = self.v.wiki_read("배포 컨트롤러")
+        self.assertEqual(page["source"], "a/moved.md")
+        self.assertIn("- a/moved.md › 배포기", page["content"])
+        self.assertNotIn(SRC, page["content"] + (self.wiki / "index.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.v.wiki_status("a/moved.md")["state"], "unchanged")
+
+    def test_copy_of_existing_source_is_not_a_move(self):
+        self.two()
+        w(self.root, "a/copy.md", TEXT)
+        self.assertEqual(self.v.wiki_status("a/copy.md")["state"], "new")
+
+    def test_forget_removes_only_unavailable_sources(self):
+        self.two()
+        w(self.root, "a/other.md", "# 다른\n내용\n")
+        h = self.v.wiki_status("a/other.md")["source_hash"]
+        self.v.wiki_save("a/other.md", h, [concept("남는 개념", sections=["다른"])])
+        self.assertEqual(self.v.wiki_forget()["removed"], [])
+        w(self.root, SRC, "---\nai: false\n---\n# 배포기\n")
+        self.assertEqual(sorted(self.v.wiki_forget()["removed"]), ["배포 컨트롤러", "상태 컨트롤러"])
+        self.assertEqual([p.stem for p in (self.wiki / "concepts").glob("*.md")], ["남는 개념"])
+        self.assertNotIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
 
     def test_stale_hash_is_rejected(self):
         h = self.v.wiki_status(SRC)["source_hash"]

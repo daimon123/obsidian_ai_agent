@@ -18,6 +18,7 @@ SCHEMA = """# LLM Wiki 규칙
 """
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#\[\]^\x00-\x1f]')
 MAX_CONCEPTS, MAX_NAME, MAX_BODY = 10, 80, 8000
+PREAMBLE = "(머리말)"   # 첫 제목 앞의 내용
 
 
 class WikiError(Exception):
@@ -38,7 +39,7 @@ class Wiki:
         self.manifest = self.root / "manifest.json"
 
     def load(self) -> dict:
-        """{원문 경로: {"hash": str, "concepts": {이름: 요약}}}"""
+        """{원문 경로: {"hash": str, "concepts": {이름: 요약}, "sections": {절: 해시}, "used": {이름: [절]}}}"""
         if not self.manifest.is_file():
             return {}
         return json.loads(self.manifest.read_text(encoding="utf-8"))
@@ -50,10 +51,42 @@ class Wiki:
         low = name.lower()   # Windows 는 대소문자를 구분하지 않는다
         return next((src for src, e in self.load().items() if any(n.lower() == low for n in e["concepts"])), None)
 
-    def validate(self, source: str, sections: list[str], items: list[dict]) -> list[dict]:
-        if not items or len(items) > MAX_CONCEPTS:
+    def used_sections(self, source: str, name: str) -> list[str]:
+        """개념이 근거로 든 절. 기록이 없으면 개념 노트의 '## 출처'에서 읽는다."""
+        used = self.load().get(source, {}).get("used", {}).get(name)
+        if used is not None:
+            return used
+        if not self.page(name).is_file():
+            return []
+        tail = self.page(name).read_text(encoding="utf-8").rpartition("\n## 출처\n")[2]
+        prefix = f"- {source} › "
+        return [line[len(prefix):] for line in tail.split("\n") if line.startswith(prefix)]
+
+    def stale(self, source: str, sections: dict[str, str]) -> list[str]:
+        """다시 써야 하는 개념: 근거 절이 바뀌었거나, 알 수 없거나, 파일이 없는 것."""
+        e = self.load().get(source)
+        if not e:
+            return []
+        old, out = e.get("sections"), []
+        for n in e["concepts"]:
+            used = self.used_sections(source, n)
+            if (old is None or not used or not self.page(n).is_file()
+                    or any(s not in sections or old.get(s) != sections[s] for s in used)):
+                out.append(n)
+        return out
+
+    def record_sections(self, source: str, sections: dict[str, str]) -> None:
+        """절 해시가 없는 옛 기록을 원문이 그대로일 때 채운다."""
+        data = self.load()
+        e = data[source]
+        e["used"] = {n: self.used_sections(source, n) for n in e["concepts"]}
+        e["sections"] = sections
+        self._store(data)
+
+    def validate(self, source: str, sections: list[str], items: list[dict], kept: list[str]) -> list[dict]:
+        if len(items) + len(kept) > MAX_CONCEPTS or not (items or kept):
             raise WikiError(f"개념은 1~{MAX_CONCEPTS}개여야 합니다")
-        seen, out = set(), []
+        seen, out = {n.lower() for n in kept}, []
         for c in items:
             name = str(c.get("name", "")).strip()
             body = str(c.get("body", "")).replace("\r\n", "\n").strip()
@@ -77,12 +110,27 @@ class Wiki:
             out.append({"name": name, "summary": summary, "body": body, "sections": used})
         return out
 
-    def save(self, source: str, source_hash: str, items: list[dict], today: dt.date) -> dict:
+    def _store(self, data: dict) -> None:
+        _write(self.manifest, json.dumps(data, ensure_ascii=False, indent=2))
+        rows = sorted((n, s, src) for src, e in data.items() for n, s in e["concepts"].items())
+        _write(self.root / "index.md", "# 개념 목록\n\n" + "".join(
+            f"- [[{n}]] — {s} (원문: {src})\n" for n, s, src in rows))
+
+    def _log(self, today: dt.date, line: str) -> None:
+        log = self.root / "log.md"
+        prev = log.read_text(encoding="utf-8") if log.is_file() else "# 변경 기록\n\n"
+        _write(log, prev + f"- {today.isoformat()} {line}\n")
+
+    def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],
+             kept: list[str], today: dt.date) -> dict:
         data = self.load()
         old = data.get(source, {}).get("concepts", {})
-        new = {c["name"]: c["summary"] for c in items}
+        new = {n: old[n] for n in kept}
+        used = {n: self.used_sections(source, n) for n in kept}
+        new.update({c["name"]: c["summary"] for c in items})
+        used.update({c["name"]: c["sections"] for c in items})
         created = [n for n in new if n not in old]
-        updated = [n for n in new if n in old]
+        updated = [c["name"] for c in items if c["name"] in old]
         removed = [n for n in old if n not in new]
         if not (self.root / "SCHEMA.md").is_file():
             _write(self.root / "SCHEMA.md", SCHEMA)
@@ -91,12 +139,32 @@ class Wiki:
         for c in items:
             src = "\n".join(f"- {source} › {s}" for s in c["sections"]) or f"- {source}"
             _write(self.page(c["name"]), f"# {c['name']}\n\n> {c['summary']}\n\n{c['body']}\n\n## 출처\n{src}\n")
-        data[source] = {"hash": source_hash, "concepts": new}
-        _write(self.manifest, json.dumps(data, ensure_ascii=False, indent=2))
-        rows = sorted((n, s, src) for src, e in data.items() for n, s in e["concepts"].items())
-        _write(self.root / "index.md", "# 개념 목록\n\n" + "".join(
-            f"- [[{n}]] — {s} (원문: {src})\n" for n, s, src in rows))
-        log = self.root / "log.md"
-        prev = log.read_text(encoding="utf-8") if log.is_file() else "# 변경 기록\n\n"
-        _write(log, prev + f"- {today.isoformat()} {source}: 생성 {len(created)}, 갱신 {len(updated)}, 삭제 {len(removed)}\n")
-        return {"state": "saved", "created": created, "updated": updated, "removed": removed}
+        data[source] = {"hash": source_hash, "concepts": new, "sections": sections, "used": used}
+        self._store(data)
+        self._log(today, f"{source}: 생성 {len(created)}, 갱신 {len(updated)}, 삭제 {len(removed)}, 유지 {len(kept)}")
+        return {"state": "saved", "created": created, "updated": updated, "removed": removed, "kept": kept}
+
+    def move(self, old: str, new: str, today: dt.date) -> None:
+        """원문 이동: 본문은 두고 출처 경로만 바꾼다."""
+        data = self.load()
+        for n in data[old]["concepts"]:
+            if self.page(n).is_file():
+                head, mark, tail = self.page(n).read_text(encoding="utf-8").rpartition("\n## 출처\n")
+                tail = "".join(f"- {new}" + line[len(old) + 2:] if line.startswith(f"- {old}") else line
+                               for line in tail.splitlines(keepends=True))
+                _write(self.page(n), head + mark + tail)
+        data[new] = data.pop(old)
+        self._store(data)
+        self._log(today, f"{new}: 원문 이동")
+
+    def forget(self, sources: list[str], today: dt.date) -> list[str]:
+        data, removed = self.load(), []
+        for src in sources:
+            names = list(data.pop(src)["concepts"])
+            for n in names:
+                self.page(n).unlink(missing_ok=True)
+            removed += names
+        if sources:
+            self._store(data)
+            self._log(today, f"원문 없음: 삭제 {len(removed)}")
+        return removed
