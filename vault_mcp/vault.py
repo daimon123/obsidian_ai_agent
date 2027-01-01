@@ -11,6 +11,7 @@ import datetime as dt
 
 from . import daily as D
 from . import inbox as I
+from . import organize as O
 from . import review as R
 from . import search as S
 from .change_store import ChangeError, ChangeStore
@@ -147,6 +148,11 @@ class Vault:
         start = max(0, int(offset))
         return {"section": section, "total": len(found[section]),
                 "items": found[section][start:start + max(1, min(int(limit), 100))]}
+
+    def para_review(self, days: int = 14, limit: int = 5, offset: int = 0) -> dict:
+        self.refresh()
+        return O.review(self.idx, self.cfg, max(1, min(int(days), 365)), max(1, min(int(limit), 20)),
+                        max(0, int(offset)))
 
     def find_tasks(self, **kw) -> list[dict]:
         self.refresh()

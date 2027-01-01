@@ -71,6 +71,12 @@ def build_server(vault: Vault):
         return guard(vault.vault_review, section, limit, offset)
 
     @mcp.tool()
+    def para_review(days: int = 14, limit: int = 5, offset: int = 0) -> dict:
+        """/para-organize: 최근 days일에 고친 노트별 발췌, 비슷한 노트(겹침 high/some/low, 링크 여부),
+        MOC 에 있는지, 후보 폴더. daily 는 최근 고친 Daily 경로. 아무것도 고치지 않는다."""
+        return guard(vault.para_review, days, limit, offset)
+
+    @mcp.tool()
     def find_tasks(days: int = 30, since: str = "", until: str = "", tags: list[str] | None = None,
                    status: str = "open", include_occurrences: bool = False) -> dict:
         """Daily Note 의 작업을 날짜별 복사본까지 묶어 반환. status: open|done|all. 원본(origin)/최신(latest) 위치 포함."""
