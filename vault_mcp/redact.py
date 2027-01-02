@@ -18,7 +18,7 @@ _URL_PASSWORD = re.compile(r"([a-z][a-z0-9+.\-]*://[^/\s:@]+:)(?!\[가림\])([^/
 
 # 이름표. strong 은 비밀번호류, weak 는 일반 글에도 자주 나오는 말
 _STRONG = (r"(?:password|passwd|(?<![A-Za-z])pw(?:d)?(?![A-Za-z])|비밀\s?번호|패스워드|비번"
-           r"|(?:secret|private|access|api)[ _\-]?key|client[ _\-]?secret)")
+           r"|(?:secret|private|access|api)[ _\-]?key|private[ _\-]?id(?![A-Za-z])|client[ _\-]?secret)")
 _WEAK = r"(?:secret(?![A-Za-z])|token(?![A-Za-z])|토큰|암호(?!화))"
 _LABEL = re.compile(
     rf"(?P<label>(?:(?P<strong>{_STRONG})|{_WEAK})[\"'`*_)\]]{{0,4}}[ \t]*(?:\([^)\n]{{0,20}}\))?[ \t]*[:=：][ \t]*)"

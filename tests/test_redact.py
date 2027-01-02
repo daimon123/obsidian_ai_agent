@@ -15,7 +15,7 @@ class RedactTextTest(unittest.TestCase):
         for s in [
             f"password: {FAKE}", f"PW = {FAKE}", f"- **비밀번호** : `{FAKE}`", f"ID/PW: admin / {FAKE}",
             f"MYSQL_ROOT_PASSWORD={FAKE}", f'"client_secret": "{FAKE}"', f"Secret Key : {FAKE}",
-            f"git access token : {FAKE}", f"API_KEY={FAKE}", f"mysql --password {FAKE} -h db",
+            f"Private ID : `{FAKE}`", f"git access token : {FAKE}", f"API_KEY={FAKE}", f"mysql --password {FAKE} -h db",
             f"https://user:{FAKE.replace('#', '')}@example.com/repo.git",
             "ghp_" + "a1B2" * 9, "glpat-" + "a1B2" * 5, "AKIA" + "ABCD1234" * 2,
             "-----BEGIN RSA PRIVATE KEY-----\nMIIabc123\n-----END RSA PRIVATE KEY-----",
