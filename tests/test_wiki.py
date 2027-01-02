@@ -72,7 +72,7 @@ class WikiTest(unittest.TestCase):
         r = self.save(concept("배포 컨트롤러"), concept("상태셋", sections=["상태셋"]))
         self.assertEqual(r["created"], ["배포 컨트롤러", "상태셋"])
         self.assertEqual(snap(self.root), before)
-        page = (self.wiki / "concepts" / "배포 컨트롤러.md").read_text(encoding="utf-8")
+        page = (self.wiki / "concepts" / "Area" / "배포 컨트롤러.md").read_text(encoding="utf-8")
         self.assertIn(f"- [[{SRC[:-3]}]] › 배포기", page)
         self.assertIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertIn(SRC, (self.wiki / "log.md").read_text(encoding="utf-8"))
@@ -87,7 +87,7 @@ class WikiTest(unittest.TestCase):
 
     def test_missing_page_is_rebuilt(self):
         self.save(concept("배포 컨트롤러"))
-        (self.wiki / "concepts" / "배포 컨트롤러.md").unlink()
+        (self.wiki / "concepts" / "Area" / "배포 컨트롤러.md").unlink()
         self.assertEqual(self.v.wiki_status(SRC)["state"], "changed")
         with self.assertRaises(VaultError):
             self.v.wiki_read("배포 컨트롤러")
@@ -99,14 +99,14 @@ class WikiTest(unittest.TestCase):
         w(self.root, SRC, TEXT.replace("무상태 앱을", "상태 없는 앱을"))
         r = self.save(concept("배포 컨트롤러", body="새 설명"), concept("새 개념"))
         self.assertEqual((r["created"], r["updated"], r["removed"]), (["새 개념"], ["배포 컨트롤러"], ["옛 개념"]))
-        self.assertEqual(sorted(p.stem for p in (self.wiki / "concepts").glob("*.md")), ["배포 컨트롤러", "새 개념"])
+        self.assertEqual(sorted(p.stem for p in (self.wiki / "concepts").rglob("*.md")), ["배포 컨트롤러", "새 개념"])
         self.assertIn("새 설명", self.v.wiki_read("배포 컨트롤러")["content"])
 
     def two(self):
         self.save(concept("배포 컨트롤러"), concept("상태 컨트롤러", sections=["상태셋"]))
 
     def page(self, name):
-        p = self.wiki / "concepts" / f"{name}.md"
+        p = self.wiki / "concepts" / "Area" / f"{name}.md"
         return p.stat().st_mtime_ns, p.read_text(encoding="utf-8")
 
     def test_only_concepts_of_changed_sections_are_rewritten(self):
@@ -177,7 +177,7 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_forget()["removed"], [])
         w(self.root, SRC, "---\nai: false\n---\n# 배포기\n")
         self.assertEqual(sorted(self.v.wiki_forget()["removed"]), ["배포 컨트롤러", "상태 컨트롤러"])
-        self.assertEqual([p.stem for p in (self.wiki / "concepts").glob("*.md")], ["남는 개념"])
+        self.assertEqual([p.stem for p in (self.wiki / "concepts").rglob("*.md")], ["남는 개념"])
         self.assertNotIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
 
     def test_uncovered_sections_are_reported(self):

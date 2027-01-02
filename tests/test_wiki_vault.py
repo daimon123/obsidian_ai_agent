@@ -43,9 +43,9 @@ class VaultWikiTest(unittest.TestCase):
         self.save(SRC, concept("배포 전략"))
         after = snap(self.root)
         self.assertEqual({k: v for k, v in after.items() if not k.startswith(WIKI + "/")}, before)
-        for f in ("manifest.md", "index.md", "log.md", "AGENTS.md", "concepts/배포 전략.md"):
+        for f in ("manifest.md", "index.md", "log.md", "AGENTS.md", "concepts/Area/배포 전략.md"):
             self.assertTrue((self.wiki / f).is_file(), f)
-        page = (self.wiki / "concepts/배포 전략.md").read_text(encoding="utf-8")
+        page = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
         self.assertTrue(page.startswith("---\n"))
         self.assertIn("type: wiki", page)
         self.assertIn("- [[03. Area/컨테이너]] › 배포기", page)
@@ -73,7 +73,7 @@ class VaultWikiTest(unittest.TestCase):
         self.assertEqual(self.v.search("고유낱말zzz"), [])
         self.assertFalse([n for n in self.v.list_notes()["notes"] if n["path"].startswith(WIKI)])
         with self.assertRaises(VaultError):
-            self.v.read_note(f"{WIKI}/concepts/배포 전략.md")
+            self.v.read_note(f"{WIKI}/concepts/Area/배포 전략.md")
 
     def test_second_source_merges_into_concept(self):
         r = self.merge()
@@ -108,7 +108,7 @@ class VaultWikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_list()["concepts"], [])
         self.assertEqual(self.v.wiki_search("배포")["results"], [])
         self.v.wiki_forget()
-        text = (self.wiki / "concepts/배포 전략.md").read_text(encoding="utf-8")
+        text = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
         self.assertNotIn("합친 설명", text)
         self.assertNotIn("기사", text)
         self.assertIn("내가 남긴 말", text)
@@ -172,6 +172,22 @@ class VaultWikiTest(unittest.TestCase):
         w(self.root, SRC, TEXT)
         self.save(SRC, concept("배포 전략"))
         self.assertIn("새 관점", self.v.wiki_read("배포 전략")["content"])
+
+    def test_concepts_are_filed_by_topic_folder(self):
+        area = "03. Area/01. 공부/03. AX/06. 기본개념/에이전트.md"
+        w(self.root, area, TEXT)
+        w(self.root, "06. RAW/공식.md", TEXT)
+        self.save(area, concept("서브에이전트"))
+        self.save("06. RAW/공식.md", concept("외부 개념"))
+        self.assertTrue((self.wiki / "concepts/AX/서브에이전트.md").is_file())
+        self.assertTrue((self.wiki / "concepts/기타/외부 개념.md").is_file())
+        moved = self.wiki / "concepts/옮긴 곳/외부 개념.md"   # 사용자가 옮긴 위치를 유지한다
+        moved.parent.mkdir()
+        (self.wiki / "concepts/기타/외부 개념.md").rename(moved)
+        w(self.root, "06. RAW/공식.md", TEXT.replace("무상태", "상태 없는"))
+        self.save("06. RAW/공식.md", concept("외부 개념", body="새 설명"))
+        self.assertIn("새 설명", moved.read_text(encoding="utf-8"))
+        self.assertEqual(len(list((self.wiki / "concepts").rglob("외부 개념.md"))), 1)
 
     def test_perspective_survives_rewrite(self):
         self.save(SRC, {**concept("배포 전략"), "perspective": "면접 대비용"})

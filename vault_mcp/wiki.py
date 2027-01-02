@@ -138,8 +138,9 @@ class Wiki:
     """manifest.md: {원문 경로: {"hash", "concepts": {이름: 요약}, "sections": {절: 해시},
     "used": {이름: [절]}, "dirty": [다시 써야 하는 이름]}}. Markdown 이라 Sync 로 함께 옮겨진다."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, raw: str = ""):
         self.root = Path(root)
+        self.raw = raw.strip("/")
         self.concepts = self.root / "concepts"
         self.answers = self.root / "answers"
         self.manifest = self.root / "manifest.md"
@@ -166,7 +167,23 @@ class Wiki:
         return p.read_text(encoding="utf-8-sig") if p.is_file() else RULES
 
     def page(self, name: str) -> Path:
-        return self.concepts / f"{name}.md"
+        """`concepts/<주제>/<이름>.md`. 사용자가 다른 주제 폴더로 옮겨도 이름으로 찾는다."""
+        flat = self.concepts / f"{name}.md"
+        if flat.is_file() or not self.concepts.is_dir():
+            return flat
+        return next((p for d in sorted(self.concepts.iterdir()) if (p := d / flat.name).is_file()), flat)
+
+    def topic(self, sources: list[str]) -> str:
+        """새 개념의 하위 폴더: 첫 원문의 영역 폴더(번호 제외). RAW 만 있으면 RAW 하위 폴더나 '기타'."""
+        raw = self.raw + "/" if self.raw else None
+        own = [s for s in sources if not (raw and s.startswith(raw))]
+        if own:
+            parts = own[0].split("/")[:-1]
+            name = parts[:3][-1] if parts else ""
+        else:
+            parts = sources[0][len(raw or ""):].split("/")[:-1] if sources else []
+            name = parts[0] if parts else "기타"
+        return re.sub(r"^\d+\.\s*", "", name)
 
     def text(self, name: str) -> str:
         return self.page(name).read_text(encoding="utf-8-sig")
@@ -339,7 +356,10 @@ class Wiki:
         meta = {"creation date": created, "type": "wiki", "tags": None, "summary": summary, "sources": srcs}
         mine = f"\n\n## 내 관점\n\n{view}" if view else ""
         mine += f"\n\n## AI 관점\n\n{ai}" if ai else ""
-        _write(self.page(name), f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n\n## 출처\n"
+        path = self.page(name)
+        if not path.is_file():
+            path = self.concepts / self.topic(srcs) / path.name
+        _write(path, f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n\n## 출처\n"
                + "\n".join(lines) + "\n")
 
     def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],

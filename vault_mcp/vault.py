@@ -202,7 +202,7 @@ class Vault:
             d = Path(self.cfg.wiki_dir or Path(self.cfg.db_path).parent / "wiki").resolve()
             if d == vault or vault in d.parents:
                 raise VaultError("wiki_dir 는 Vault 밖이어야 합니다 (Vault 안은 wiki_folder)")
-        wiki = Wiki(d)
+        wiki = Wiki(d, self.cfg.raw_folder)
         if write:
             if self.cfg.wiki_folder and not self.cfg.wiki_write:
                 raise VaultError("이 환경은 Wiki 읽기 전용입니다 (wiki_write: false)")
