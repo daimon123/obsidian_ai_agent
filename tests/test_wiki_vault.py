@@ -198,6 +198,13 @@ class VaultWikiTest(unittest.TestCase):
         self.assertIn("대화가 필요한가", found[0]["content"])
         self.assertNotIn("creation date", found[0]["content"])
 
+    def test_note_without_headings_can_be_ingested(self):
+        w(self.root, SRC, "제목 없이 적은 메모\n![[그림.png]]\n")
+        st = self.v.wiki_status(SRC)
+        self.assertEqual(st["sections"], ["(머리말)"])
+        r = self.save(SRC, {**concept("메모 정리", body="- 메모\n![[그림.png]]"), "sections": ["(머리말)"]})
+        self.assertEqual((r["created"], r["uncovered"]), (["메모 정리"], []))
+
     def test_perspective_survives_rewrite(self):
         self.save(SRC, {**concept("배포 전략"), "perspective": "면접 대비용"})
         w(self.root, SRC, TEXT.replace("무상태", "상태 없는"))

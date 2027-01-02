@@ -228,8 +228,9 @@ class Vault:
         heads = D.headings(lines)
         parts: dict[str, list[str]] = {}
         need: dict[str, list[str]] = {}
-        if heads and any(x.strip() for x in lines[:heads[0][0]]):
-            parts[PREAMBLE], need[PREAMBLE] = lines[:heads[0][0]], []
+        intro = lines[:heads[0][0] if heads else len(lines)]   # 제목이 없으면 문서 전체
+        if any(x.strip() for x in intro):
+            parts[PREAMBLE], need[PREAMBLE] = intro, []
         above: list[tuple[int, str]] = []
         for k, (i, level, title) in enumerate(heads):   # 절은 하위 절을 포함한다
             end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
