@@ -39,13 +39,18 @@ RULES = """# LLM Wiki 작업 규칙
 - 짧게 줄이지 말고 원문의 설명·예시·링크·명령을 살려 정리한다.
 - 제목 아래는 탭으로 중첩한 `- ` 목록(아웃라이너)으로 쓴다. 상위 주제 아래에 세부 내용을 들여 쓴다.
 - 원문의 그림은 원문에서와 같은 문맥의 위치에 넣는다. 따로 모으지 않는다.
-- 사용자에게 물을 수 없는 자동 실행에서는 `## AI 관점`을 남긴다.
+- 가운뎃점(U+00B7)은 쓰지 않는다. `, `나 ` / `로 띄어 쓴다.
+- 나란히 놓이는 항목(비교, 명령, 옵션, 단계, 역할)은 표로 정리한다. 표로 만들기 어색한 설명만 목록으로 쓴다.
+- 보충 설명, 근거 링크, 용어 풀이는 각주(`[^1]`)로 달고, 각주 내용은 본문 끝에 `[^1]: ...`로 적는다. 필요할 때만 쓴다.
+- 출처는 문서 속성 `sources`에 도구가 적는다(최대 10개). 본문에 출처 목록을 만들지 않는다.
+- `## AI 관점`(`ai_view`)은 항상 쓴다. `### 원문 핵심`과 `### 원문 밖에서 볼 점`으로 나눠 각 2~4줄로 적는다.
 """
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#\[\]^\x00-\x1f]')
 _CHECKBOX = re.compile(r"^[ \t>]*[-*+][ \t]+\[.\]", re.M)
 _OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점|AI 관점|그림)[ \t]*$", re.M)
 RESERVED = {"index", "log", "agents", "manifest"}
 MAX_CONCEPTS, MAX_NAME, MAX_BODY, MAX_PERSPECTIVE = 10, 80, 8000, 1000
+MAX_AI_VIEW, MAX_SOURCES = 2000, 10
 PREAMBLE = "(머리말)"   # 첫 제목 앞의 내용
 EMPTIED = "(원문 일부를 더 이상 읽을 수 없어 본문을 비웠습니다. 남은 원문으로 다시 ingest 하세요.)"
 
@@ -63,6 +68,17 @@ def _write(p: Path, text: str) -> None:
 
 def _noext(path: str) -> str:
     return path[:-3] if path.lower().endswith(".md") else path
+
+
+def _plain(text: str) -> str:
+    """가운뎃점을 쉼표로 바꾼다. [[링크]] 안은 원문 경로일 수 있어 그대로 둔다."""
+    return "".join(p if p.startswith("[[") else re.sub(r"[ \t]*\u00b7[ \t]*", ", ", p)
+                   for p in re.split(r"(!?\[\[[^\]]*\]\])", text))
+
+
+def _links(sources: list[str]) -> list[str]:
+    """속성 sources 값. Obsidian 에서 눌러 원문으로 갈 수 있게 링크로 적는다."""
+    return [f"[[{_noext(s)}]]" for s in sources[:MAX_SOURCES]]
 
 
 def _front(meta: dict) -> str:
@@ -84,12 +100,14 @@ def split_page(text: str) -> tuple[str, str, str]:
 
 
 def ai_section(text: str) -> str:
-    head = text.replace("\r\n", "\n").rpartition("\n## 출처\n")[0]
+    text = text.replace("\r\n", "\n")
+    head, mark, tail = text.rpartition("\n## 출처\n")
+    head = head if mark else text
     return head.partition("\n## AI 관점\n")[2].strip()
 
 
 _ITEM = re.compile(r"^([ \t]*)([-*+]|\d+\.)([ \t]+.*)$")
-_BLOCK = ("#", "|", ">", "![", "<", "---")
+_BLOCK = ("#", "|", ">", "![", "<", "---", "[^")
 
 
 def outline(body: str) -> str:
@@ -291,9 +309,9 @@ class Wiki:
         mine = data.get(source, {}).get("concepts", {})
         seen, out = {n.lower() for n in kept}, []
         for c in items:
-            name = str(c.get("name", "")).strip()
-            body = str(c.get("body", "")).replace("\r\n", "\n").strip()
-            summary = " ".join(str(c.get("summary", "")).split())
+            name = _plain(str(c.get("name", "")).strip())
+            body = _plain(str(c.get("body", "")).replace("\r\n", "\n").strip())
+            summary = _plain(" ".join(str(c.get("summary", "")).split()))
             view = " ".join(str(c.get("perspective") or "").split())
             used = [str(s).strip() for s in c.get("sections") or []]
             name = exact.get(name.lower(), name)
@@ -325,9 +343,11 @@ class Wiki:
             if missing:
                 raise WikiError(f"{name}: 원문에 없는 절입니다: {missing}")
             seen.add(name.lower())
-            ai = " ".join(str(c.get("ai_view") or "").split())
-            if len(ai) > MAX_PERSPECTIVE:
-                raise WikiError(f"{name}: ai_view 는 {MAX_PERSPECTIVE}자까지입니다")
+            ai = _plain(str(c.get("ai_view") or "").replace("\r\n", "\n").strip())
+            if len(ai) > MAX_AI_VIEW:
+                raise WikiError(f"{name}: ai_view 는 {MAX_AI_VIEW}자까지입니다")
+            if _CHECKBOX.search(ai) or _OWN_HEADINGS.search(ai):
+                raise WikiError(f"{name}: ai_view 에 체크박스와 '##' 관점, 출처 제목을 쓸 수 없습니다")
             out.append({"name": name, "summary": summary, "body": outline(body), "sections": used,
                         "perspective": view, "ai_view": ai, "drop": drop})
         for n in mine:
@@ -363,19 +383,13 @@ class Wiki:
         if self.page(name).is_file():
             m = re.search(r"^creation date: '?([\d-]+)", self.text(name), re.M)
             created = m[1] if m else created
-        lines = []
-        for src in srcs:
-            link = f"[[{_noext(src)}]]"
-            used = data[src].get("used", {}).get(name) or []
-            lines += [f"- {link} › {s}" for s in used] or [f"- {link}"]
-        meta = {"creation date": created, "type": "wiki", "tags": None, "summary": summary, "sources": srcs}
+        meta = {"creation date": created, "type": "wiki", "tags": None, "summary": summary, "sources": _links(srcs)}
         mine = f"\n\n## 내 관점\n\n{view}" if view else ""
         mine += f"\n\n## AI 관점\n\n{ai}" if ai else ""
         path = self.page(name)
         if not path.is_file():
             path = self.concepts / self.topic(srcs) / path.name
-        _write(path, f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n\n## 출처\n"
-               + "\n".join(lines) + "\n")
+        _write(path, f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n")
 
     def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],
              kept: list[str], today: dt.date, images: dict[str, list[str]] | None = None) -> dict:
@@ -408,7 +422,7 @@ class Wiki:
                 view = (view + "\n" if view else "") + f"- {today.isoformat()}: {c['perspective']}"
             ai = ai_section(self.text(name)) if self.page(name).is_file() else ""
             if c["ai_view"]:
-                ai = f"- {c['ai_view']}"
+                ai = outline(c["ai_view"])
             for src, e in data.items():
                 if name in e["concepts"]:
                     e["concepts"][name] = c["summary"]
@@ -478,9 +492,8 @@ class Wiki:
             _write(self.root / "AGENTS.md", RULES)
         if not self.manifest.is_file():
             self._store(self.load())
-        meta = {"creation date": today.isoformat(), "type": "wiki-answer", "tags": None, "sources": sources}
-        _write(p, f"{_front(meta)}\n# {title}\n\n{body}\n\n## 출처\n"
-               + "".join(f"- [[{_noext(s)}]]\n" for s in sources))
+        meta = {"creation date": today.isoformat(), "type": "wiki-answer", "tags": None, "sources": _links(sources)}
+        _write(p, f"{_front(meta)}\n# {title}\n\n{_plain(body)}\n")
         self._log(today, f"답변 저장: {title}")
         return p
 
@@ -490,7 +503,8 @@ class Wiki:
             text = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
             try:
                 meta = yaml.safe_load(text.split("\n---\n")[0].removeprefix("---\n")) or {}
-                out[p.stem] = [str(s) for s in meta.get("sources") or []]
+                paths = [str(s).removeprefix("[[").removesuffix("]]") for s in meta.get("sources") or []]
+                out[p.stem] = [s if s.lower().endswith(".md") else s + ".md" for s in paths]
             except (yaml.YAMLError, AttributeError):
                 out[p.stem] = []
         return out

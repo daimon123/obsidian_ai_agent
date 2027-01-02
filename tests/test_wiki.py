@@ -73,7 +73,7 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(r["created"], ["배포 컨트롤러", "상태셋"])
         self.assertEqual(snap(self.root), before)
         page = (self.wiki / "concepts" / "Area" / "배포 컨트롤러.md").read_text(encoding="utf-8")
-        self.assertIn(f"- [[{SRC[:-3]}]] › 배포기", page)
+        self.assertIn(f"- '[[{SRC[:-3]}]]'", page)
         self.assertIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertIn(SRC, (self.wiki / "log.md").read_text(encoding="utf-8"))
         self.assertTrue((self.wiki / "AGENTS.md").is_file())
@@ -144,6 +144,10 @@ class WikiTest(unittest.TestCase):
     def test_manifest_without_section_hashes_is_backfilled(self):
         self.two()
         d = Wiki(self.wiki).load()
+        for n, secs in d[SRC]["used"].items():   # 옛 문서는 본문 끝 '## 출처'에 근거 절이 있다
+            p = Wiki(self.wiki).page(n)
+            p.write_text(p.read_text(encoding="utf-8") + "\n## 출처\n"
+                         + "".join(f"- [[{SRC[:-3]}]] › {s}\n" for s in secs), encoding="utf-8")
         del d[SRC]["sections"], d[SRC]["used"]
         (self.wiki / "manifest.md").unlink()
         (self.wiki / "manifest.json").write_text(json.dumps(d), encoding="utf-8")
@@ -160,7 +164,7 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_save("a/moved.md", st["source_hash"], [])["state"], "moved")
         page = self.v.wiki_read("배포 컨트롤러")
         self.assertEqual(page["source"], "a/moved.md")
-        self.assertIn("- [[a/moved]] › 배포기", page["content"])
+        self.assertIn("- '[[a/moved]]'", page["content"])
         self.assertNotIn(SRC[:-3], page["content"] + (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertEqual(self.v.wiki_status("a/moved.md")["state"], "unchanged")
 

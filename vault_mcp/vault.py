@@ -23,7 +23,7 @@ from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
 from .redact import MARK, redact_text
-from .wiki import PREAMBLE, Wiki, WikiError, rank, split_page
+from .wiki import PREAMBLE, Wiki, WikiError, ai_section, rank, split_page
 
 
 _EMBED = re.compile(r"!\[\[([^\]|#]+\.(?:png|jpe?g|gif|webp|svg|bmp))(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(<?([^)>]+?)>?\)", re.I)
@@ -374,7 +374,7 @@ class Vault:
         docs = []
         for c in live:
             body, view, _ = split_page(wiki.text(c["name"]))
-            docs.append((c["name"], f"{c['summary']}\n{body}\n{view}"))
+            docs.append((c["name"], f"{c['summary']}\n{body}\n{view}\n{ai_section(wiki.text(c['name']))}"))
         stale = [c for c in listed if c["outdated"]]
         skipped = rank(query, [(c["name"], c["summary"]) for c in stale], len(stale))
         results = []
@@ -385,7 +385,9 @@ class Vault:
                    "sections": refs[0]["sections"], "sources": refs}
             if len(results) < 3:   # 조회 한 번으로 답할 수 있게 상위 문서는 본문까지
                 body, view, _ = split_page(wiki.text(c["name"]))
-                hit["content"] = body + (f"\n\n## 내 관점\n\n{view}" if view else "")
+                ai = ai_section(wiki.text(c["name"]))
+                hit["content"] = (body + (f"\n\n## 내 관점\n\n{view}" if view else "")
+                                  + (f"\n\n## AI 관점\n\n{ai}" if ai else ""))
             results.append(hit)
         return {"results": results, "outdated_excluded": len(skipped)}
 

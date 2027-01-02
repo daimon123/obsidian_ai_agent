@@ -48,7 +48,7 @@ class VaultWikiTest(unittest.TestCase):
         page = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
         self.assertTrue(page.startswith("---\n"))
         self.assertIn("type: wiki", page)
-        self.assertIn("- [[03. Area/컨테이너]] › 배포기", page)
+        self.assertIn("- '[[03. Area/컨테이너]]'", page)
         self.assertIn("rules", self.v.wiki_status(SRC))
 
     def test_review_rewrites_unchanged_concept_after_reading_it(self):
@@ -60,6 +60,18 @@ class VaultWikiTest(unittest.TestCase):
         r = self.save(SRC, {**concept("배포 전략", body="고친 설명"), "merge_hash": page["merge_hash"]})
         self.assertEqual(r["updated"], ["배포 전략"])
         self.assertIn("고친 설명", self.v.wiki_read("배포 전략")["content"])
+
+    def test_page_format_sources_property_footnote_and_ai_view(self):
+        dot = chr(0xb7)
+        self.save(SRC, {**concept("배포 전략", body=f"## 표\n| a | b |\n| - | - |\n| 중단{dot}복구 | 1[^1] |\n\n[^1]: 각주"),
+                        "ai_view": "### 원문 핵심\n- 하나\n### 원문 밖에서 볼 점\n- 둘"})
+        page = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
+        self.assertIn("[[03. Area/컨테이너]]", page.split("\n---\n")[0])
+        self.assertNotIn("## 출처", page)
+        self.assertIn("중단, 복구", page)
+        self.assertIn("\n[^1]: 각주", page)
+        self.assertIn("### 원문 밖에서 볼 점\n- 둘", page)
+        self.assertIn("## AI 관점", self.v.wiki_search("배포")["results"][0]["content"])
 
     def test_write_is_refused_without_wiki_write(self):
         self.cfg.wiki_write = False
@@ -91,7 +103,7 @@ class VaultWikiTest(unittest.TestCase):
         c = self.v.wiki_list()["concepts"]
         self.assertEqual((len(c), c[0]["sources"], c[0]["outdated"]), (1, [SRC, OTHER], False))
         page = self.v.wiki_read("배포 전략")["content"]
-        for line in ("합친 설명", "[[03. Area/컨테이너]] › 배포기", "[[06. RAW/기사]] › 배포기"):
+        for line in ("합친 설명", "[[03. Area/컨테이너]]", "[[06. RAW/기사]]"):
             self.assertIn(line, page)
         self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
 
@@ -135,7 +147,7 @@ class VaultWikiTest(unittest.TestCase):
         self.v.wiki_save("a/옮김.md", st["source_hash"], [])
         page = self.v.wiki_read("배포 전략")
         self.assertEqual(sorted(page["sources"]), sorted([SRC, "a/옮김.md"]))
-        for line in ("[[a/옮김]] › 배포기", "[[03. Area/컨테이너]] › 배포기", "[!warning] 충돌", "내 말"):
+        for line in ("[[a/옮김]]", "[[03. Area/컨테이너]]", "[!warning] 충돌", "내 말"):
             self.assertIn(line, page["content"])
         self.assertNotIn("06. RAW", page["content"])
         self.assertFalse(page["outdated"])
