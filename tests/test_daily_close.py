@@ -48,9 +48,9 @@ class DailyCloseTest(unittest.TestCase):
         self.assertEqual(self.note.read_bytes(), TEXT.encode())
 
     def test_preview_is_default_and_write_touches_only_day_summary(self):
-        r = self.close(["보고서를 냈다 #task", "- [ ] 회의록은 남음", "## 제목"])
+        r = self.close(["보고서를 냈다 #task", "- [ ] 회의록은 남음 (#task #job)", "## 제목 #12 [[노트#절]]"])
         self.assertTrue(r["dry_run"])
-        self.assertEqual(r["preview"], ["- 보고서를 냈다 task", "- 회의록은 남음", "- 제목"])
+        self.assertEqual(r["preview"], ["- 보고서를 냈다", "- 회의록은 남음", "- 제목 #12 [[노트#절]]"])
         self.assertEqual(self.note.read_bytes(), TEXT.encode())
         r = self.close(["보고서를 냈다"], dry_run=False)
         new = self.note.read_text(encoding="utf-8")

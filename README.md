@@ -30,19 +30,19 @@ Obsidian에 업무·학습 기록을 꾸준히 쌓고 있지만, **쌓인 기록
 
 ## 진행 상황
 
-2027-01-01 기준. 작업 순서와 완료 조건은 [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md)에 있습니다.
+2027-01-02 기준. 작업 순서와 완료 조건은 [`docs/WORK_PLAN.md`](docs/WORK_PLAN.md)에 있습니다.
 
 | 명령·기능 | 상태 | 비고 |
 | --- | --- | --- |
-| `vault-mcp` 검색·조회 도구 | ✅ 사용 가능 | 한글 검색, 노트 읽기, 링크, 비슷한 문서, 할 일 묶음 |
-| `/vault-ask` | ✅ 사용 가능 | 가상 자료 30문항 통과. 실제 자료는 소규모로 확인 중 |
-| `/daily-start` | 🟡 코드 완성 | `#task` 미완료만 이월. 실제 Vault 쓰기 전 |
+| `vault-mcp` 검색·조회 도구 | ✅ 사용 가능 | 한글 검색, 링크, 비슷한 문서, 할 일 묶음, 변경 파일 목록, 비밀값 가리기 |
+| `/vault-ask` | ✅ 사용 가능 | 출처와 함께 답변 |
+| `/daily-start` | 🟡 모의 실행 확인 | `#task` 미완료만 이월. 실제 Vault 쓰기 전 |
+| `/daily-close` | 🟡 미리보기 확인 중 | `### 하루 요약`만 작성 |
+| `/llm-wiki` | ✅ 사용 가능 | 개념 노트(Vault 밖), 바뀐 절만 갱신, 별도 검색 |
+| `/brain-inbox`, `/brain-review` | ✅ 사용 가능 | 제안·보고만 |
+| `/para-organize` | 🟡 제안 품질 확인 중 | 제안만 |
 | 변경 계획·적용·되돌리기 | 🟡 코드 완성 | 테스트 Vault에서만 검증 |
-| `/daily-close` | ⬜ 예정 | |
-| `/para-organize`, `/brain-setup`, `/brain-inbox`, `/brain-review` | ⬜ 예정 | |
-| `/llm-wiki` | 🟡 시험 중 | 원문 1건 → 개념 노트(Vault 밖) |
-| 변경 추적·RAG | ⬜ 예정 | |
-| 서버 자동 실행, PC 전달, 텔레그램, 외부 서비스 연동 | ⬜ 예정 | |
+| `/brain-setup`, 서버 자동 실행, PC 전달, 텔레그램, 외부 서비스 연동 | ⬜ 예정 | |
 
 기본값은 `writer: false`이며, 이 상태에서는 Vault에 아무것도 쓰지 않습니다.
 
@@ -69,10 +69,10 @@ Obsidian에 기록은 많이 하지만 정리는 미루게 되고, 키워드가 
 
 | 에이전트 | 명령어 | 하는 일 | 쓰기 |
 | --- | --- | --- | --- |
-| Daily Note | `/daily-start`, `/daily-close`(예정) | 오늘 노트 생성, 최근 30일 `#task` 미완료 작업을 중복 없이 원본 링크와 함께 정리, 하루 요약 | 자동 (`## 요약`만) |
+| Daily Note | `/daily-start`, `/daily-close` | 오늘 노트 생성, 최근 30일 `#task` 미완료 작업을 중복 없이 원본 링크와 함께 정리, 하루 요약 | 자동 (`## 요약`만) |
 | Vault Q&A | `/vault-ask` | 노트를 읽고 출처와 함께 답변, 할 일 조회 | 없음 |
-| PARA Knowledge | `/para-organize`(예정) | 지식 추출, 위치 추천, 중복 탐지, 링크·MOC 추천 | 승인 후 |
-| Second Brain Setup | `/brain-setup`, `/brain-inbox`, `/brain-review`(예정) | 구조 점검, Inbox 분류 제안, 연결 안 된 노트 보고 | 승인 후 |
+| PARA Knowledge | `/para-organize` | 위치 추천, 중복 탐지, 링크·MOC 추천 | 없음(제안만) |
+| Second Brain Setup | `/brain-inbox`, `/brain-review`, `/brain-setup`(예정) | 구조 점검, Inbox 분류 제안, 연결 안 된 노트 보고 | 없음(제안만) |
 
 방법론: **PARA**(Projects · Areas · Resources · Archive) + **CODE**(Capture → Organize → Distill → Express)
 
@@ -99,9 +99,9 @@ flowchart TB
 ```
 ├─ vault_mcp/            # Python MCP 서버와 점검용 CLI (자세한 내용은 vault_mcp/README.md)
 ├─ skills/
-│  ├─ daily-note/SKILL.md
-│  ├─ vault-ask/SKILL.md
-│  └─ llm-wiki/SKILL.md
+│  ├─ daily-start/  daily-close/
+│  ├─ vault-ask/  llm-wiki/
+│  └─ brain-inbox/  brain-review/  para-organize/
 ├─ config/
 │  ├─ vault.example.yaml
 │  └─ vault.local.yaml   # 개인 설정 (git 제외)
@@ -184,8 +184,8 @@ ai: false         # 선택: 이 노트를 AI 처리에서 제외
 - [x] Vault 구조 정비 (번호 체계, 중복 파일명 제거, MOC·속성 표준화)
 - [x] `vault-mcp` 읽기·검색 도구와 변경 계획·되돌리기
 - [x] `/daily-start`, `/vault-ask`
-- [ ] LLM Wiki, 변경 추적·RAG
-- [ ] `/para-organize`, `/brain-inbox`, `/brain-review`, `/daily-close`
+- [x] LLM Wiki, 변경 추적, Wiki 검색
+- [x] `/para-organize`, `/brain-inbox`, `/brain-review`, `/daily-close`
 - [ ] 서버 자동 실행, PC 전달, 복구 시험
 - [ ] 확장: 텔레그램, Gmail · Google Calendar · Google Drive, 임베딩 검색
 

@@ -96,7 +96,9 @@ def summary_lines(items: list[str]) -> list[str]:
     for item in items:
         for line in str(item).splitlines():
             s = re.sub(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+)*(?:\[.\]\s*)?", "", line)
-            s = re.sub(r"(?<![^\s(])#(?=[^\s#])", "", s).replace("<!--", "").strip()
+            s = re.sub(r"(?<![^\s(])#[^\s#(),\[\]]*[A-Za-z_가-힣][^\s#(),\[\]]*", "", s)   # 태그는 뺀다
+            s = re.sub(r"\([\s,]*\)", "", s.replace("<!--", ""))
+            s = re.sub(r"[ \t]{2,}", " ", s).strip()
             if s:
                 out.append(f"- {s}")
     return out
