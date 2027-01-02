@@ -300,11 +300,20 @@ class Vault:
             rel, digest, sections, need, images = self._source(path)
             unchanged = st["state"] == "unchanged"
             kept = st["concepts"] if unchanged else st.get("keep", [])
-            low = {n.lower() for n in kept}   # 근거 절이 그대로인 개념은 다시 받아도 쓰지 않는다
+            # 읽은 문서의 merge_hash 를 보내면 근거 절이 그대로여도 다시 쓴다(검토·바로잡기)
+            sent = {str(c.get("name", "")).strip().lower(): c["merge_hash"] for c in concepts if c.get("merge_hash")}
+            redo = [n for n in kept if n.lower() in sent]
+            for n in redo:
+                if not wiki.page(n).is_file() or sent[n.lower()] != wiki.page_hash(n):
+                    raise VaultError(f"{n}: 문서가 바뀌었습니다. wiki_read 부터 다시 하세요")
+            kept = [n for n in kept if n not in redo]
+            low = {n.lower() for n in kept}   # 그 밖의 개념은 다시 받아도 쓰지 않는다
             concepts = [c for c in concepts if str(c.get("name", "")).strip().lower() not in low]
             if unchanged:   # 빠진 절을 채우는 개념만 추가한다
                 todo = set(st["uncovered"])
-                concepts = [c for c in concepts if todo.intersection(str(s).strip() for s in c.get("sections") or [])]
+                again = {n.lower() for n in redo}
+                concepts = [c for c in concepts if str(c.get("name", "")).strip().lower() in again
+                            or todo.intersection(str(s).strip() for s in c.get("sections") or [])]
                 if not concepts:
                     return {"state": "unchanged", "created": [], "updated": [], "removed": [],
                             "uncovered": st["uncovered"]}

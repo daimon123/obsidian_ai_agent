@@ -51,6 +51,16 @@ class VaultWikiTest(unittest.TestCase):
         self.assertIn("- [[03. Area/컨테이너]] › 배포기", page)
         self.assertIn("rules", self.v.wiki_status(SRC))
 
+    def test_review_rewrites_unchanged_concept_after_reading_it(self):
+        self.save(SRC, concept("배포 전략"))
+        self.assertEqual(self.save(SRC, concept("배포 전략", body="고친 설명"))["updated"], [])
+        page = self.v.wiki_read("배포 전략")
+        with self.assertRaises(VaultError):
+            self.save(SRC, {**concept("배포 전략", body="고친 설명"), "merge_hash": "x"})
+        r = self.save(SRC, {**concept("배포 전략", body="고친 설명"), "merge_hash": page["merge_hash"]})
+        self.assertEqual(r["updated"], ["배포 전략"])
+        self.assertIn("고친 설명", self.v.wiki_read("배포 전략")["content"])
+
     def test_write_is_refused_without_wiki_write(self):
         self.cfg.wiki_write = False
         with self.assertRaises(VaultError):

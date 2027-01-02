@@ -117,7 +117,8 @@ def build_server(vault: Vault):
         source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
         다른 원문과 함께 쓰는 개념은 합친 내용으로 다시 보내야 한다(이 원문 내용이 없어졌으면 sections=[]).
         moved 면 concepts=[] 로 출처 경로만 바꾼다. uncovered 는 어떤 개념에도 반영되지 않은 절이다.
-        원문이 같으면 uncovered 절을 다루는 새 개념만 추가하고, 그 밖에는 아무것도 쓰지 않는다."""
+        원문이 같으면 uncovered 절을 다루는 새 개념만 추가한다. 기존 개념을 검토해 고칠 때는 wiki_read 의
+        merge_hash 를 함께 보내면 다시 쓴다."""
         return guard(vault.wiki_save, path, source_hash, concepts)
 
     @mcp.tool()
