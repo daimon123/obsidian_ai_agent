@@ -130,30 +130,48 @@ class VaultWikiTest(unittest.TestCase):
         self.assertNotIn("06. RAW", page["content"])
         self.assertFalse(page["outdated"])
 
-    def test_images_of_used_sections_are_carried_into_the_concept(self):
-        w(self.root, SRC, "# 배포기\n![[화면 1.png]]\n![설명](../999.Attached/화면%202.jpg)\n"
-                          "![](data:image/png;base64,AAAA)\n```\n![[코드.png]]\n```\n"
-                          "# 상태셋\n![](https://example.com/a.png)\n![[다른 노트]]\n")
-        self.save(SRC, concept("배포 전략"))
-        page = self.v.wiki_read("배포 전략")
-        self.assertIn("## 그림\n\n![[화면 1.png]]\n![[화면 2.jpg]]\n", page["content"])
-        for absent in ("base64", "코드.png", "example.com", "다른 노트"):
-            self.assertNotIn(absent, page["content"])
-        self.save(OTHER, {**concept("배포 전략", body="합친 설명"), "merge_hash": page["merge_hash"]})
-        content = self.v.wiki_read("배포 전략")["content"]
-        self.assertEqual((content.count("## 그림"), content.count("![[화면 1.png]]")), (1, 1))
+    IMG_SRC = ("# 배포기\n![[화면 1.png]]\n![설명](../999.Attached/화면%202.jpg)\n"
+               "![](data:image/png;base64,AAAA)\n```\n![[코드.png]]\n```\n"
+               "# 상태셋\n![](https://example.com/a.png)\n![[다른 노트]]\n")
 
-    def test_existing_concepts_get_images_on_next_status(self):
+    def test_images_must_be_placed_in_the_body(self):
+        w(self.root, SRC, self.IMG_SRC)
+        with self.assertRaises(VaultError) as e:
+            self.save(SRC, concept("배포 전략", body="- 설명\n![[화면 1.png]]"))
+        self.assertIn("![[화면 2.jpg]]", str(e.exception))
+        self.assertNotIn("코드.png", str(e.exception))
+        self.save(SRC, concept("배포 전략", body="- 설명\n![[화면 1.png]]\n- 다음\n\t![[화면 2.jpg]]"))
+        page = self.v.wiki_read("배포 전략")["content"]
+        self.assertNotIn("## 그림", page)
+        self.assertLess(page.index("화면 1.png"), page.index("- 다음"))
+
+    def test_images_of_other_sources_are_kept_when_merging(self):
         w(self.root, SRC, "# 배포기\n![[화면.png]]\n")
+        self.save(SRC, concept("배포 전략", body="- 설명\n![[화면.png]]"))
+        page = self.v.wiki_read("배포 전략")
+        with self.assertRaises(VaultError):
+            self.save(OTHER, {**concept("배포 전략", body="- 합친 설명"), "merge_hash": page["merge_hash"]})
+        self.save(OTHER, {**concept("배포 전략", body="- 합친 설명\n![[화면.png]]"), "merge_hash": page["merge_hash"]})
+
+    def test_body_is_written_as_tab_outline(self):
+        self.save(SRC, concept("배포 전략", body="첫 문장\n## 제목\n- 상위\n  - 하위\n    - 더 하위\n"
+                                                "| a |\n| - |\n```\n  코드 그대로\n```\n> 인용"))
+        page = self.v.wiki_read("배포 전략")["content"]
+        self.assertIn("\n- 첫 문장\n## 제목\n- 상위\n\t- 하위\n\t\t- 더 하위\n| a |\n| - |\n```\n  코드 그대로\n```\n> 인용\n", page)
+
+    def test_ai_view_is_kept_apart_from_user_view(self):
+        self.save(SRC, {**concept("배포 전략"), "ai_view": "점진 교체를 먼저 볼 만하다"})
+        page = self.v.wiki_read("배포 전략")["content"]
+        self.assertIn("## AI 관점\n\n- 점진 교체를 먼저 볼 만하다", page)
+        self.assertNotIn("## 내 관점", page)
+        w(self.root, SRC, TEXT.replace("무상태", "상태 없는"))
+        self.save(SRC, {**concept("배포 전략"), "ai_view": "새 관점", "perspective": "내 말"})
+        page = self.v.wiki_read("배포 전략")["content"]
+        self.assertNotIn("점진 교체를", page)
+        self.assertLess(page.index("## 내 관점"), page.index("## AI 관점"))
+        w(self.root, SRC, TEXT)
         self.save(SRC, concept("배포 전략"))
-        page = self.wiki / "concepts/배포 전략.md"
-        page.write_text(page.read_text(encoding="utf-8").replace("\n\n## 그림\n\n![[화면.png]]", ""), encoding="utf-8")
-        wiki = self.v._wiki()
-        data = wiki.load()
-        del data[SRC]["images"]
-        wiki._store(data)
-        self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
-        self.assertIn("![[화면.png]]", page.read_text(encoding="utf-8"))
+        self.assertIn("새 관점", self.v.wiki_read("배포 전략")["content"])
 
     def test_perspective_survives_rewrite(self):
         self.save(SRC, {**concept("배포 전략"), "perspective": "면접 대비용"})

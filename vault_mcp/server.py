@@ -113,7 +113,7 @@ def build_server(vault: Vault):
     @mcp.tool()
     def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
         """원문 1건의 개념 노트 저장(Wiki 폴더만). concepts: {name, summary, body, sections[원문 절 제목],
-        perspective?(사용자가 직접 한 말), merge_hash?(이미 있는 개념에 합칠 때 wiki_read 값)}.
+        perspective?(사용자가 직접 한 말), ai_view?(사용자에게 물을 수 없을 때의 AI 관점), merge_hash?(이미 있는 개념에 합칠 때 wiki_read 값)}.
         source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
         다른 원문과 함께 쓰는 개념은 합친 내용으로 다시 보내야 한다(이 원문 내용이 없어졌으면 sections=[]).
         moved 면 concepts=[] 로 출처 경로만 바꾼다. uncovered 는 어떤 개념에도 반영되지 않은 절이다.

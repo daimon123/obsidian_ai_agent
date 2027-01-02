@@ -34,11 +34,13 @@ RULES = """# LLM Wiki 작업 규칙
 - 체크박스(할 일)를 쓰지 않는다.
 - `## 내 관점`은 사용자의 말이다. 고치지 않는다.
 - 짧게 줄이지 말고 원문의 설명·예시·링크·명령을 살려 정리한다.
-- 원문의 그림은 `## 그림`에 도구가 붙인다.
+- 제목 아래는 탭으로 중첩한 `- ` 목록(아웃라이너)으로 쓴다. 상위 주제 아래에 세부 내용을 들여 쓴다.
+- 원문의 그림은 원문에서와 같은 문맥의 위치에 넣는다. 따로 모으지 않는다.
+- 사용자에게 물을 수 없는 자동 실행에서는 `## AI 관점`을 남긴다.
 """
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#\[\]^\x00-\x1f]')
 _CHECKBOX = re.compile(r"^[ \t>]*[-*+][ \t]+\[.\]", re.M)
-_OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점|그림)[ \t]*$", re.M)
+_OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점|AI 관점|그림)[ \t]*$", re.M)
 RESERVED = {"index", "log", "agents", "manifest"}
 MAX_CONCEPTS, MAX_NAME, MAX_BODY, MAX_PERSPECTIVE = 10, 80, 8000, 1000
 PREAMBLE = "(머리말)"   # 첫 제목 앞의 내용
@@ -72,10 +74,45 @@ def split_page(text: str) -> tuple[str, str, str]:
     head, mark, sources = text.rpartition("\n## 출처\n")
     if not mark:
         head, sources = text, ""
+    head = head.partition("\n## AI 관점\n")[0]
     body, mark, view = head.partition("\n## 내 관점\n")
-    body = body.partition("\n## 그림\n")[0]
     body = re.sub(r"\A\s*# [^\n]*\n+(?:> [^\n]*(?:\n+|\Z))?", "", body)
     return body.strip(), view.strip(), sources.strip()
+
+
+def ai_section(text: str) -> str:
+    head = text.replace("\r\n", "\n").rpartition("\n## 출처\n")[0]
+    return head.partition("\n## AI 관점\n")[2].strip()
+
+
+_ITEM = re.compile(r"^([ \t]*)([-*+]|\d+\.)([ \t]+.*)$")
+_BLOCK = ("#", "|", ">", "![", "<", "---")
+
+
+def outline(body: str) -> str:
+    """본문을 탭 들여쓰기 목록으로 맞춘다. 제목·표·인용·그림·코드 블록은 그대로 둔다."""
+    out: list[str] = []
+    widths: list[int] = []
+    fence = ""
+    for line in body.split("\n"):
+        s = line.strip()
+        if fence:
+            fence = "" if s.startswith(fence) else fence
+        elif s.startswith(("```", "~~~")):
+            fence = s[:3]
+        elif m := _ITEM.match(line):
+            width = len(m[1].replace("\t", "    "))
+            while widths and width < widths[-1]:
+                widths.pop()
+            if not widths or width > widths[-1]:
+                widths.append(width)
+            line = "\t" * (len(widths) - 1) + m[2] + m[3]
+        elif s.startswith("#"):
+            widths = []
+        elif s and not line[0] in " \t" and not s.startswith(_BLOCK):
+            line, widths = "- " + s, [0]
+        out.append(line)
+    return "\n".join(out)
 
 
 def rank(query: str, docs: list[tuple[str, str]], limit: int) -> list[int]:
@@ -184,17 +221,33 @@ class Wiki:
         e["sections"] = sections
         self._store(data)
 
-    def record_images(self, source: str, images: dict[str, list[str]], today: dt.date) -> None:
-        """그림 기록이 없는 옛 개념 문서에 원문 그림을 붙인다(본문은 그대로)."""
+    def record_images(self, source: str, images: dict[str, list[str]]) -> None:
         data = self.load()
-        e = data[source]
-        e["images"] = images
-        e.setdefault("used", {n: self.used_sections(source, n, data) for n in e["concepts"]})
-        for n, summary in e["concepts"].items():
-            if images and self.page(n).is_file():
-                body, view, _ = split_page(self.text(n))
-                self._write_page(n, summary, body, view, data, today)
+        data[source]["images"] = images
         self._store(data)
+
+    def check_images(self, source: str, images: dict[str, list[str]], items: list[dict], kept: list[str]) -> None:
+        """원문의 그림이 본문에서 빠지지 않게 한다."""
+        data = self.load()
+        bodies = [c["body"] for c in items]
+        bodies += [self.text(n) for n in kept if self.page(n).is_file()]
+        bodies += [self.text(n) for n in data.get(source, {}).get("concepts", {}) if n in kept and self.page(n).is_file()]
+        here = [i for c in items for s in c["sections"] for i in images.get(s, [])]
+        missing = [i for i in dict.fromkeys(here) if not any(i in b for b in bodies)]
+        for c in items:   # 합칠 때 다른 원문의 그림을 잃지 않는다
+            name = c["name"]
+            if not self.page(name).is_file():
+                continue
+            old = self.text(name)
+            for src in self.owners(name, data):
+                if src == source:
+                    continue
+                for s in self.used_sections(src, name, data):
+                    missing += [i for i in data[src].get("images", {}).get(s, [])
+                                if i in old and i not in c["body"] and i not in missing]
+        if missing:
+            raise WikiError("원문의 그림이 본문에 없습니다. 원문에서와 같은 문맥의 위치에 그대로 넣으세요: "
+                            + " ".join(missing))
 
     def validate(self, source: str, sections: list[str], items: list[dict], kept: list[str],
                  taken: set[str]) -> list[dict]:
@@ -240,8 +293,11 @@ class Wiki:
             if missing:
                 raise WikiError(f"{name}: 원문에 없는 절입니다: {missing}")
             seen.add(name.lower())
-            out.append({"name": name, "summary": summary, "body": body, "sections": used,
-                        "perspective": view, "drop": drop})
+            ai = " ".join(str(c.get("ai_view") or "").split())
+            if len(ai) > MAX_PERSPECTIVE:
+                raise WikiError(f"{name}: ai_view 는 {MAX_PERSPECTIVE}자까지입니다")
+            out.append({"name": name, "summary": summary, "body": outline(body), "sections": used,
+                        "perspective": view, "ai_view": ai, "drop": drop})
         for n in mine:
             if n.lower() not in seen and any(s != source for s in self.owners(n, data)):
                 raise WikiError(f"{n}: 다른 원문과 함께 쓰는 개념입니다. 합친 내용을 다시 보내세요"
@@ -268,7 +324,8 @@ class Wiki:
         prev = log.read_text(encoding="utf-8") if log.is_file() else "# 변경 기록\n\n"
         _write(log, prev + f"- {today.isoformat()} {line}\n")
 
-    def _write_page(self, name: str, summary: str, body: str, view: str, data: dict, today: dt.date) -> None:
+    def _write_page(self, name: str, summary: str, body: str, view: str, data: dict, today: dt.date,
+                    ai: str = "") -> None:
         srcs = self.owners(name, data)
         created = today.isoformat()
         if self.page(name).is_file():
@@ -279,14 +336,10 @@ class Wiki:
             link = f"[[{_noext(src)}]]"
             used = data[src].get("used", {}).get(name) or []
             lines += [f"- {link} › {s}" for s in used] or [f"- {link}"]
-        images = list(dict.fromkeys(
-            img for src in srcs for s in data[src].get("used", {}).get(name) or []
-            for img in data[src].get("images", {}).get(s, [])))
-        images = [img for img in images if img not in body]
-        figures = "\n\n## 그림\n\n" + "\n".join(images) if images else ""
         meta = {"creation date": created, "type": "wiki", "tags": None, "summary": summary, "sources": srcs}
         mine = f"\n\n## 내 관점\n\n{view}" if view else ""
-        _write(self.page(name), f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{figures}{mine}\n\n## 출처\n"
+        mine += f"\n\n## AI 관점\n\n{ai}" if ai else ""
+        _write(self.page(name), f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n\n## 출처\n"
                + "\n".join(lines) + "\n")
 
     def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],
@@ -318,12 +371,15 @@ class Wiki:
             view = split_page(self.text(name))[1] if self.page(name).is_file() else ""
             if c["perspective"]:
                 view = (view + "\n" if view else "") + f"- {today.isoformat()}: {c['perspective']}"
+            ai = ai_section(self.text(name)) if self.page(name).is_file() else ""
+            if c["ai_view"]:
+                ai = f"- {c['ai_view']}"
             for src, e in data.items():
                 if name in e["concepts"]:
                     e["concepts"][name] = c["summary"]
                     if name in e.get("dirty", []):
                         e["dirty"].remove(name)
-            self._write_page(name, c["summary"], c["body"], view, data, today)
+            self._write_page(name, c["summary"], c["body"], view, data, today, ai)
         if not new:
             del data[source]
         self._store(data)
@@ -337,12 +393,13 @@ class Wiki:
         for n, summary in data[new]["concepts"].items():
             if self.page(n).is_file():
                 body, view, sources = split_page(self.text(n))
+                ai = ai_section(self.text(n))
                 if "used" not in data[new]:   # 옛 기록은 출처를 먼저 읽어 둔다
                     data[new]["used"] = {
                         k: [line.partition(" › ")[2] for line in split_page(self.text(k))[2].split("\n")
                             if old in line or _noext(old) in line]
                         for k in data[new]["concepts"] if self.page(k).is_file()}
-                self._write_page(n, summary, body, view, data, today)
+                self._write_page(n, summary, body, view, data, today, ai)
         self._store(data)
         self._log(today, f"{new}: 원문 이동")
 

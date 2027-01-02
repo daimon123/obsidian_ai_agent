@@ -281,7 +281,7 @@ class Vault:
             if "sections" not in e and (not self.cfg.wiki_folder or self.cfg.wiki_write):
                 wiki.record_sections(rel, sections)
             if "images" not in e and (not self.cfg.wiki_folder or self.cfg.wiki_write):
-                wiki.record_images(rel, images, self.today())
+                wiki.record_images(rel, images)
             return {**res, "state": "unchanged", "uncovered": self._uncovered(wiki, rel, res["concepts"], need)}
         stale, before = wiki.stale(rel, sections), e.get("sections") or {}
         return {**res, "state": "changed", "stale": stale, "keep": [n for n in e["concepts"] if n not in stale],
@@ -308,6 +308,7 @@ class Vault:
                     return {"state": "unchanged", "created": [], "updated": [], "removed": [],
                             "uncovered": st["uncovered"]}
             items = wiki.validate(rel, list(sections), concepts, kept, self._note_names())
+            wiki.check_images(rel, images, items, kept)
             r = wiki.save(rel, digest, sections, items, kept, self.today(), images)
         except WikiError as e:
             raise VaultError(str(e)) from e
