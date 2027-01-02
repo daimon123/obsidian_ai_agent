@@ -12,7 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-PROMPT = "vault-ask 스킬을 따라 답해. vault 도구로만 근거를 확인해. 질문: {q}"
+# /vault-ask 는 Wiki 전용이라, 원문 검색 평가는 지시문에 조건을 직접 적는다.
+PROMPT = ("vault 도구(search, read_note)로 원문에서 근거를 확인해 답해. 근거가 없으면 '확인 불가:'로 시작해. "
+          "끝에 '출처' 줄을 두고 그 아래에 '- 원문 경로 › 절 제목' 목록을 적어. 질문: {q}")
 
 
 def strip(src: Path, dst: Path) -> int:

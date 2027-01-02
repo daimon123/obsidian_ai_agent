@@ -1,6 +1,6 @@
 ---
 name: llm-wiki
-description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 개념 문서에 정리하고, review 로 검토, lint 로 점검한다. 개념이나 기술을 묻는 일반 질문에도 사용해 LLM Wiki 내용과 AI 모델 지식을 합쳐 답한다. 원문은 바꾸지 않는다.
+description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 개념 문서에 정리하고, review 로 검토, lint 로 점검한다. /llm-wiki query <질문> 은 Wiki 에서만 답하고, 스킬을 부르지 않은 개념, 기술 질문은 LLM Wiki 와 AI 모델 지식을 합쳐 답한다. 원문은 바꾸지 않는다.
 ---
 
 # LLM Wiki
@@ -37,7 +37,12 @@ description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 �
 
 ## /llm-wiki query <질문>
 
-`ingest`·`review`·`lint`가 아닌 질문은 모두 query 다.
+`ingest`·`review`·`lint`가 아닌 질문은 모두 query 다. 먼저 호출 방식을 가린다.
+
+| 호출 | 답하는 범위 |
+| --- | --- |
+| 사용자가 `/llm-wiki`(Codex 는 `$llm-wiki`)를 직접 부름 | **Wiki 에서만.** 아래 2~3번의 모델 지식, 원문 검색, 웹 검색을 쓰지 않는다. 없으면 `확인 불가: Wiki에 없습니다` |
+| 스킬을 부르지 않은 질문 | 아래 절차대로 Wiki 와 모델 지식을 합친다 |
 
 1. `wiki_search`를 **한 번** 호출한다.
 2. 상위 결과의 `content`와 **AI 모델 자신의 지식을 합쳐 바로 답한다.** `wiki_list`, `wiki_status`, `read_note`, `manifest.md` 확인은 하지 않는다. 필요한 개념이 4번째 이후에 있을 때만 `wiki_read`를 쓴다. 비교 질문은 비교 대상마다 검색한다.
