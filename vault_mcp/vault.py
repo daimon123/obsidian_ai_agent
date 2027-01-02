@@ -20,8 +20,8 @@ from .config import Config, load_config
 from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
-from .redact import MARK
-from .wiki import PREAMBLE, Wiki, WikiError
+from .redact import MARK, redact_text
+from .wiki import PREAMBLE, Wiki, WikiError, rank
 
 
 class VaultError(Exception):
@@ -279,6 +279,19 @@ class Vault:
                     for n, s in e["concepts"].items()]
         return {"concepts": out}
 
+    def wiki_search(self, query: str, limit: int = 5) -> dict:
+        """원문이 지금도 같고 읽을 수 있는 개념만 검색한다."""
+        wiki, listed = self._wiki(), self.wiki_list()["concepts"]
+        live = [c for c in listed if not c["outdated"] and wiki.page(c["name"]).is_file()]
+        pages = [wiki.page(c["name"]).read_text(encoding="utf-8").rpartition("\n## 출처\n") for c in live]
+        docs = [(c["name"], body or tail) for c, (body, _, tail) in zip(live, pages)]
+        stale = [c for c in listed if c["outdated"]]
+        skipped = rank(query, [(c["name"], c["summary"]) for c in stale], len(stale))
+        return {"results": [{"name": live[i]["name"], "summary": live[i]["summary"], "source": live[i]["source"],
+                             "sections": wiki.used_sections(live[i]["source"], live[i]["name"])}
+                            for i in rank(query, docs, max(1, min(int(limit), 20)))],
+                "outdated_excluded": len(skipped)}
+
     def wiki_read(self, name: str) -> dict:
         found = next((c for c in self.wiki_list()["concepts"] if c["name"] == name), None)
         if not found or not self._wiki().page(name).is_file():
@@ -348,6 +361,51 @@ class Vault:
 
     def list_changes(self, limit: int = 20, since: str | None = None) -> list[dict]:
         return self.changes.list_changes(limit, since)
+
+    # ---- Daily Note: /daily-close ------------------------------------------
+    def daily_close(self, date: str | None = None, summary: list[str] | None = None, dry_run: bool = True) -> dict:
+        """summary 없이 부르면 그날 기록을 모아 준다. summary 를 주면 `## 요약 > ### 하루 요약`만 쓴다."""
+        d = dt.date.fromisoformat(date) if date else self.today()
+        self.refresh(force=True)
+        rel = self._daily_path(d)
+        if not (self.cfg.vault_path / rel).is_file():
+            raise VaultError(f"{d.isoformat()} Daily Note 가 없습니다 (/daily-start 로 만듭니다)")
+        self._safe(rel)
+        text = (self.cfg.vault_path / rel).read_text(encoding="utf-8-sig", errors="replace")
+        note = parse_note(text)
+        if note.ai_blocked:
+            raise VaultError("문서 단위로 제외된 문서입니다 (ai: false)")
+        current = D.summary_sub(text, D.DAY_SUMMARY)
+        if not summary:
+            body = redact_text(note.body)   # 자르기 전에 가린다
+            daily = self.cfg.daily_folder.rstrip("/") + "/"
+            touched = [r["path"] for r in self.idx.db.execute("SELECT path,mtime FROM notes ORDER BY path")
+                       if dt.date.fromtimestamp(r["mtime"]) == d and not r["path"].startswith(daily)
+                       and S.readable_body(self.idx, r["path"]) is not None]
+            return {"date": d.isoformat(), "path": rel,
+                    "done": [t.text for t in note.tasks if t.status == "done"],
+                    "open": [t.text for t in note.tasks if t.status == "open"],
+                    "content": body[:8000], "truncated": len(body) > 8000,
+                    "notes_modified": touched[:30], "notes_modified_total": len(touched),
+                    "day_summary": current, "writable": D.replaceable(current)}
+        lines = D.summary_lines(summary)[:20]
+        if not lines:
+            raise VaultError("요약 내용이 비어 있습니다")
+        if not D.replaceable(current):
+            raise VaultError("`### 하루 요약`에 직접 적은 내용이 있어 바꾸지 않습니다")
+        new = D.set_summary_sub(text, D.DAY_SUMMARY, D.marked(lines))
+        res = {"date": d.isoformat(), "path": rel, "changed": new != text, "dry_run": dry_run, "plan_id": None}
+        if dry_run:
+            res["preview"] = lines
+            return res
+        if not res["changed"]:
+            return res
+        plan = self.changes.plan_change([{"op": "modify", "path": rel, "content": new}],
+                                        command="daily-close", summary=f"daily-close {d.isoformat()}")
+        self.changes.apply_change(plan["plan_id"], approval="auto")
+        self.refresh(force=True)
+        res["plan_id"] = plan["plan_id"]
+        return res
 
     # ---- Daily Note: /daily-start ------------------------------------------
     def today(self) -> dt.date:

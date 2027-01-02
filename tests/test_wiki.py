@@ -45,6 +45,18 @@ class WikiTest(unittest.TestCase):
         st = self.v.wiki_status(SRC)
         return self.v.wiki_save(SRC, st["source_hash"], list(concepts))
 
+    def test_search_finds_concepts_and_skips_outdated_or_private(self):
+        self.save(concept("무상태 배포", body="앱을 여러 개 띄운다"),
+                  concept("순서 보장", body="차례대로 시작한다", sections=("상태셋",)))
+        r = self.v.wiki_search("배포")
+        self.assertEqual([c["name"] for c in r["results"]], ["무상태 배포"])
+        self.assertEqual((r["results"][0]["source"], r["results"][0]["sections"]), (SRC, ["배포기"]))
+        w(self.root, SRC, TEXT + "추가 설명\n")   # 원문이 바뀌면 갱신 전 개념은 결과에서 뺀다
+        r = self.v.wiki_search("배포")
+        self.assertEqual((r["results"], r["outdated_excluded"]), ([], 1))
+        w(self.root, SRC, "---\nai: false\n---\n" + TEXT)
+        self.assertEqual(self.v.wiki_search("배포"), {"results": [], "outdated_excluded": 0})
+
     def test_status_new_then_unchanged_then_changed(self):
         st = self.v.wiki_status(SRC)
         self.assertEqual((st["state"], st["sections"]), ("new", ["배포기", "상태셋"]))

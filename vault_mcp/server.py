@@ -98,6 +98,13 @@ def build_server(vault: Vault):
         return guard(vault.daily_start, date or None, days, None, dry_run)
 
     @mcp.tool()
+    def daily_close(date: str = "", summary: list[str] | None = None, dry_run: bool = True) -> dict:
+        """/daily-close: summary 없이 부르면 그날 완료·미완료 작업, 본문, 그날 고친 노트를 돌려준다.
+        summary(한 줄씩)를 주면 `## 요약 > ### 하루 요약`만 쓴다. dry_run 기본 true(미리보기).
+        사용자가 직접 적은 하루 요약은 바꾸지 않는다."""
+        return guard(vault.daily_close, date or None, summary, dry_run)
+
+    @mcp.tool()
     def wiki_status(path: str) -> dict:
         """LLM Wiki: 원문 노트가 new/changed/moved/unchanged 인지, 원문 해시·절 제목·기존 개념 이름.
         changed 면 changed_sections, 다시 쓸 개념(stale), 그대로 둘 개념(keep)도 알려준다."""
@@ -115,6 +122,12 @@ def build_server(vault: Vault):
     def wiki_list() -> dict:
         """개념 노트 목록(이름·요약·원문·outdated). 원문을 읽을 수 없는 개념은 제외."""
         return guard(vault.wiki_list)
+
+    @mcp.tool()
+    def wiki_search(query: str, limit: int = 5) -> dict:
+        """개념 노트 검색(원문 검색과 별도). 원문이 바뀌었거나 읽을 수 없는 개념은 빠진다.
+        결과는 원문을 찾는 길잡이다. 답의 근거와 출처는 source 원문의 절을 read_note 로 확인해서 쓴다."""
+        return guard(vault.wiki_search, query, limit)
 
     @mcp.tool()
     def wiki_read(name: str) -> dict:

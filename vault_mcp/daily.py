@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import re
 
 from .parser import FM_RE
@@ -80,6 +81,52 @@ def render_template(template: str, d: dt.date) -> str:
 
 def default_template(d: dt.date) -> str:
     return f"---\ncreation date: {d.isoformat()}\ntype: daily\ntags: \nreference:\n---\n\n"
+
+
+CLOSE_MARK = "<!-- daily-close:"   # 에이전트가 쓴 하루 요약 표시. 뒤의 값으로 사용자가 고쳤는지 안다
+
+
+def _digest(lines: list[str]) -> str:
+    return hashlib.sha1("\n".join(x.rstrip() for x in lines).strip().encode()).hexdigest()[:12]
+
+
+def summary_lines(items: list[str]) -> list[str]:
+    """요약을 평범한 목록으로 만든다. 체크박스·제목·태그가 새로 생기지 않게 한다."""
+    out = []
+    for item in items:
+        for line in str(item).splitlines():
+            s = re.sub(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+)*(?:\[.\]\s*)?", "", line)
+            s = re.sub(r"(?<![^\s(])#(?=[^\s#])", "", s).replace("<!--", "").strip()
+            if s:
+                out.append(f"- {s}")
+    return out
+
+
+def marked(body: list[str]) -> list[str]:
+    return [f"{CLOSE_MARK}{_digest(body)} -->"] + body
+
+
+def summary_sub(text: str, sub: str) -> list[str]:
+    """`## 요약` 안 `### <sub>` 의 본문 줄(앞뒤 빈 줄 제외)."""
+    lines, _ = _split_nl(text)
+    hs = headings(lines)
+    sec = next((i for i, lvl, t in hs if lvl == 2 and t == SUMMARY), None)
+    if sec is None:
+        return []
+    end = next((i for i, lvl, _ in hs if i > sec and lvl <= 2), len(lines))
+    start = next((i for i, lvl, t in hs if sec < i < end and lvl == 3 and t == sub), None)
+    if start is None:
+        return []
+    stop = next((i for i, lvl, _ in hs if start < i < end and lvl <= 3), end)
+    return "\n".join(lines[start + 1:stop]).strip("\n").split("\n") if any(lines[start + 1:stop]) else []
+
+
+def replaceable(current: list[str]) -> bool:
+    """비어 있거나, 에이전트가 쓴 그대로일 때만 바꿀 수 있다."""
+    if not any(x.strip() for x in current):
+        return True
+    head = current[0].strip()
+    return head.startswith(CLOSE_MARK) and head == f"{CLOSE_MARK}{_digest(current[1:])} -->"
 
 
 def set_summary_sub(text: str, sub: str, body: list[str]) -> str:

@@ -7,6 +7,10 @@ Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, �
 
 `daily_start` — `/daily-start`용: 오늘 Daily Note 생성 + `## 요약 > ### 이월 작업` 갱신(`daily_task_tag`(기본 `task`)가 있는 미완료만, 자동 승인은 Daily 영역만, `dry_run`으로 미리보기)
 
+`wiki_search` — 개념 노트만 따로 검색한다. 원문이 바뀌었거나 읽을 수 없는 개념은 결과에서 빠진다(`outdated_excluded`는 그중 검색어에 걸린 수).
+
+`daily_close` — `summary` 없이 부르면 그날 기록을 모으고, `summary`를 주면 `## 요약 > ### 하루 요약`만 쓴다. 기본은 미리보기(`dry_run`)이고 사용자가 적은 요약은 바꾸지 않는다.
+
 `changed_notes` — 마지막 확인(`since`=이전 `cursor`) 뒤 새로 생기거나(added) 바뀌거나(modified) 옮겨지거나(moved) 지워진(removed) 노트. 내용이 같으면 수정 시각만 달라도 넣지 않는다. 최근 90일 기록이며 처음 색인은 변경으로 치지 않는다. CLI: `changed --since 0`.
 
 `plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소. Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.

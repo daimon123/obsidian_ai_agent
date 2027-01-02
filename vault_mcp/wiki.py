@@ -7,7 +7,10 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import sqlite3
 from pathlib import Path
+
+from .parser import index_tokens, query_terms
 
 SCHEMA = """# LLM Wiki 규칙
 
@@ -30,6 +33,25 @@ def _write(p: Path, text: str) -> None:
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(p)
+
+
+def rank(query: str, docs: list[tuple[str, str]], limit: int) -> list[int]:
+    """(제목, 본문) 목록을 원문 색인과 분리된 임시 색인으로 검색해 순위대로 번호를 돌려준다."""
+    terms = query_terms(query)
+    if not terms or not docs:
+        return []
+    db = sqlite3.connect(":memory:")
+    try:
+        db.execute("CREATE VIRTUAL TABLE f USING fts5(title, body)")
+        db.executemany("INSERT INTO f(rowid,title,body) VALUES(?,?,?)",
+                       [(i, index_tokens(t), index_tokens(b)) for i, (t, b) in enumerate(docs)])
+        sql = "SELECT rowid FROM f WHERE f MATCH ? ORDER BY bm25(f, 5.0, 1.0), rowid LIMIT ?"
+        found = db.execute(sql, (" ".join(terms), limit)).fetchall()
+        if not found and len(terms) > 1:
+            found = db.execute(sql, (" OR ".join(terms), limit)).fetchall()
+        return [r[0] for r in found]
+    finally:
+        db.close()
 
 
 class Wiki:
