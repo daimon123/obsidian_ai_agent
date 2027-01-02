@@ -9,6 +9,7 @@ from pathlib import Path
 
 import datetime as dt
 
+from . import changed as C
 from . import daily as D
 from . import inbox as I
 from . import organize as O
@@ -131,6 +132,11 @@ class Vault:
     def find_similar(self, path: str, limit: int = 10) -> list[dict]:
         self.refresh()
         return S.find_similar(self.idx, self._safe(path), min(int(limit), 30))
+
+    def changed_notes(self, since: int = 0, limit: int = 100, offset: int = 0, until: int = 0) -> dict:
+        self.refresh(force=True)
+        return C.changed(self.idx, max(0, int(since)), max(1, min(int(limit), 500)), max(0, int(offset)),
+                         max(0, int(until)))
 
     def inbox_suggest(self, limit: int = 10, offset: int = 0) -> dict:
         self.refresh()

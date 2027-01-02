@@ -7,6 +7,8 @@ Vault 로직을 담은 Python MCP 서버. 쓰기는 `writer: true`일 때만, �
 
 `daily_start` — `/daily-start`용: 오늘 Daily Note 생성 + `## 요약 > ### 이월 작업` 갱신(`daily_task_tag`(기본 `task`)가 있는 미완료만, 자동 승인은 Daily 영역만, `dry_run`으로 미리보기)
 
+`changed_notes` — 마지막 확인(`since`=이전 `cursor`) 뒤 새로 생기거나(added) 바뀌거나(modified) 옮겨지거나(moved) 지워진(removed) 노트. 내용이 같으면 수정 시각만 달라도 넣지 않는다. 최근 90일 기록이며 처음 색인은 변경으로 치지 않는다. CLI: `changed --since 0`.
+
 `plan_change` · `apply_change` · `revert_change` · `list_changes` — 변경 보관소. Vault 밖 `change_store`에 원본을 보관해 `plan_id` 단위로 되돌린다.
 
 `inbox_suggest` — `/brain-inbox`용: Inbox(`inbox_folder`) 노트별 후보 폴더(비슷한 노트 기준)와 전체 폴더 목록. 아무것도 쓰지 않는다. 후보 정확도 기준선: `python -m eval.brain_inbox.run`(개수만 출력).

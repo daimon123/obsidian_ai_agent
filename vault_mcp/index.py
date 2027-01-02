@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import time
 from pathlib import Path
 
 from .config import Config
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS tasks(
 CREATE INDEX IF NOT EXISTS tasks_norm ON tasks(norm);
 CREATE TABLE IF NOT EXISTS blocked(path TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS file_log(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, kind TEXT, sha1 TEXT, old_sha1 TEXT, at REAL);
 """
 
 
@@ -79,6 +82,8 @@ class Index:
 
         existing = {r["path"]: (r["mtime"], r["size"]) for r in self.db.execute("SELECT path,mtime,size FROM notes")}
         was_blocked = {r["path"] for r in self.db.execute("SELECT path FROM blocked")}
+        hashes = {r["path"]: r["sha1"] for r in self.db.execute("SELECT path,sha1 FROM notes")}
+        first_build = not existing and not was_blocked   # 처음 색인은 '변경'으로 남기지 않는다
         seen: set[str] = set()
         added = updated = skipped = blocked_n = 0
 
@@ -122,26 +127,37 @@ class Index:
                 "INSERT INTO tasks(path,line,status,text,norm,tags,due,daily_date) VALUES(?,?,?,?,?,?,?,?)",
                 [(rel, t.line, t.status, t.text, t.norm, json.dumps(t.tags, ensure_ascii=False), t.due, daily)
                  for t in note.tasks])
+            sha = hashlib.sha1(raw).hexdigest()
             if rel in existing:
                 updated += 1
+                if hashes[rel] != sha:
+                    self._log(rel, "modified", sha, hashes[rel])
             else:
                 added += 1
+                if not first_build:
+                    self._log(rel, "added", sha, None)
 
         removed = 0
         for rel in set(existing) - seen:
             self._remove(rel)
             removed += 1
+            self._log(rel, "removed", hashes[rel], hashes[rel])
         for rel in was_blocked - seen:
             self.db.execute("DELETE FROM blocked WHERE path=?", (rel,))
             self.db.execute("DELETE FROM meta WHERE k=?", (f"blocked:{rel}",))
 
         self._resolve_links(names_md, names_file, rels_md, restricted)
+        self.db.execute("DELETE FROM file_log WHERE at<?", (time.time() - 90 * 86400,))
         self.db.commit()
         nblk = self.db.execute("SELECT COUNT(*) FROM blocked").fetchone()[0]
         return {"added": added, "updated": updated, "removed": removed,
                 "skipped": skipped, "ai_blocked": nblk}
 
     # ---- 내부 -------------------------------------------------------------
+    def _log(self, rel: str, kind: str, sha: str, old: str | None) -> None:
+        self.db.execute("INSERT INTO file_log(path,kind,sha1,old_sha1,at) VALUES(?,?,?,?,?)",
+                        (rel, kind, sha, old, time.time()))
+
     def _is_blocked(self, rel: str) -> bool:
         return self.db.execute("SELECT 1 FROM blocked WHERE path=?", (rel,)).fetchone() is not None
 

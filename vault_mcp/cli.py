@@ -22,6 +22,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("similar"); p.add_argument("path"); p.add_argument("--limit", type=int, default=10)
     p = sub.add_parser("tasks"); p.add_argument("--days", type=int, default=30); p.add_argument("--today"); p.add_argument("--tag", action="append"); p.add_argument("--status", default="open")
     p = sub.add_parser("daily-start"); p.add_argument("--date"); p.add_argument("--days", type=int, default=30); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("changed"); p.add_argument("--since", type=int, default=0)
     p = sub.add_parser("changes"); p.add_argument("--limit", type=int, default=20)
     p = sub.add_parser("prune"); p.add_argument("--days", type=int, default=90); p.add_argument("--max-mb", type=int, default=500)
     a = ap.parse_args(argv)
@@ -41,6 +42,8 @@ def main(argv=None) -> int:
             out = v.find_similar(a.path, a.limit)
         elif a.cmd == "daily-start":
             out = v.daily_start(a.date, a.days, None, a.dry_run)
+        elif a.cmd == "changed":
+            out = v.changed_notes(a.since)
         elif a.cmd == "changes":
             out = v.list_changes(a.limit)
         elif a.cmd == "prune":

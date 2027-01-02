@@ -59,6 +59,12 @@ def build_server(vault: Vault):
         return r if isinstance(r, dict) else {"results": r}
 
     @mcp.tool()
+    def changed_notes(since: int = 0, limit: int = 100, offset: int = 0, until: int = 0) -> dict:
+        """마지막 확인(since=이전 cursor) 뒤 바뀐 노트: added/modified/moved(from)/removed. 최근 90일 기록.
+        total 이 더 많으면 until=cursor, offset 으로 이어 읽는다. reset=true 면 기록을 새로 시작한 것."""
+        return guard(vault.changed_notes, since, limit, offset, until)
+
+    @mcp.tool()
     def inbox_suggest(limit: int = 10, offset: int = 0) -> dict:
         """/brain-inbox: Inbox 노트별 발췌, 후보 폴더(비슷한 노트 기준), 링크된 노트, 전체 폴더 목록.
         아무것도 옮기거나 고치지 않는다."""
