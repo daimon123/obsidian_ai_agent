@@ -112,11 +112,18 @@ def build_server(vault: Vault):
 
     @mcp.tool()
     def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
-        """원문 1건의 개념 노트 저장(Vault 밖). concepts: {name, summary, body, sections[원문 절 제목]}.
+        """원문 1건의 개념 노트 저장(Wiki 폴더만). concepts: {name, summary, body, sections[원문 절 제목],
+        perspective?(사용자가 직접 한 말), merge_hash?(이미 있는 개념에 합칠 때 wiki_read 값)}.
         source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
+        다른 원문과 함께 쓰는 개념은 합친 내용으로 다시 보내야 한다(이 원문 내용이 없어졌으면 sections=[]).
         moved 면 concepts=[] 로 출처 경로만 바꾼다. uncovered 는 어떤 개념에도 반영되지 않은 절이다.
         원문이 같으면 uncovered 절을 다루는 새 개념만 추가하고, 그 밖에는 아무것도 쓰지 않는다."""
         return guard(vault.wiki_save, path, source_hash, concepts)
+
+    @mcp.tool()
+    def wiki_answer(title: str, body: str, sources: list[str]) -> dict:
+        """사용자가 저장해 달라고 한 비교·종합 답변을 Wiki 의 answers/ 에 저장. sources 는 원문 경로."""
+        return guard(vault.wiki_answer, title, body, sources)
 
     @mcp.tool()
     def wiki_list() -> dict:
@@ -136,12 +143,12 @@ def build_server(vault: Vault):
 
     @mcp.tool()
     def wiki_lint() -> dict:
-        """점검: 원문이 바뀐 개념, 원문을 읽을 수 없는 개념, 파일이 없는 개념."""
+        """점검: 원문이 바뀐·못 읽는 개념, 파일 없음, 링크받지 않는 개념, 충돌 표시, 미처리 RAW."""
         return guard(vault.wiki_lint)
 
     @mcp.tool()
     def wiki_forget() -> dict:
-        """원문이 삭제됐거나 비공개가 된 개념 노트를 지운다. 사용자가 요청할 때만."""
+        """원문이 삭제됐거나 비공개가 된 개념·답변을 지운다(함께 쓰던 개념은 본문을 비움). 사용자가 요청할 때만."""
         return guard(vault.wiki_forget)
 
     @mcp.tool()

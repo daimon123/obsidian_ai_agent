@@ -7,6 +7,7 @@ from pathlib import Path
 
 from vault_mcp.config import Config
 from vault_mcp.vault import Vault, VaultError
+from vault_mcp.wiki import Wiki
 
 SRC = "03. Area/컨테이너.md"
 TEXT = "---\ntype: note\n---\n# 배포기\n무상태 앱을 배포한다.\n\n# 상태셋\n순서를 보장한다.\n\n```\n# 주석은 절이 아니다\n```\n"
@@ -72,10 +73,10 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(r["created"], ["배포 컨트롤러", "상태셋"])
         self.assertEqual(snap(self.root), before)
         page = (self.wiki / "concepts" / "배포 컨트롤러.md").read_text(encoding="utf-8")
-        self.assertIn(f"- {SRC} › 배포기", page)
+        self.assertIn(f"- [[{SRC[:-3]}]] › 배포기", page)
         self.assertIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertIn(SRC, (self.wiki / "log.md").read_text(encoding="utf-8"))
-        self.assertTrue((self.wiki / "SCHEMA.md").is_file())
+        self.assertTrue((self.wiki / "AGENTS.md").is_file())
 
     def test_same_save_again_writes_nothing(self):
         self.save(concept("배포 컨트롤러"))
@@ -142,10 +143,10 @@ class WikiTest(unittest.TestCase):
 
     def test_manifest_without_section_hashes_is_backfilled(self):
         self.two()
-        m = self.wiki / "manifest.json"
-        d = json.loads(m.read_text(encoding="utf-8"))
+        d = Wiki(self.wiki).load()
         del d[SRC]["sections"], d[SRC]["used"]
-        m.write_text(json.dumps(d), encoding="utf-8")
+        (self.wiki / "manifest.md").unlink()
+        (self.wiki / "manifest.json").write_text(json.dumps(d), encoding="utf-8")
         self.assertEqual(self.v.wiki_status(SRC)["state"], "unchanged")
         w(self.root, SRC, TEXT + "\n추가\n")
         self.assertEqual(self.v.wiki_status(SRC)["stale"], ["상태 컨트롤러"])
@@ -159,8 +160,8 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_save("a/moved.md", st["source_hash"], [])["state"], "moved")
         page = self.v.wiki_read("배포 컨트롤러")
         self.assertEqual(page["source"], "a/moved.md")
-        self.assertIn("- a/moved.md › 배포기", page["content"])
-        self.assertNotIn(SRC, page["content"] + (self.wiki / "index.md").read_text(encoding="utf-8"))
+        self.assertIn("- [[a/moved]] › 배포기", page["content"])
+        self.assertNotIn(SRC[:-3], page["content"] + (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertEqual(self.v.wiki_status("a/moved.md")["state"], "unchanged")
 
     def test_copy_of_existing_source_is_not_a_move(self):
@@ -225,7 +226,7 @@ class WikiTest(unittest.TestCase):
         (self.root / SRC).unlink()
         self.assertEqual(self.v.wiki_lint()["unavailable_source"], ["배포 컨트롤러"])
 
-    def test_name_owned_by_other_source_is_refused(self):
+    def test_name_owned_by_other_source_needs_merge(self):
         self.save(concept("배포 컨트롤러"))
         w(self.root, "a/other.md", "# 배포기\n다른 원문\n")
         h = self.v.wiki_status("a/other.md")["source_hash"]

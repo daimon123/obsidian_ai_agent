@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -21,7 +22,7 @@ from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
 from .redact import MARK, redact_text
-from .wiki import PREAMBLE, Wiki, WikiError, rank
+from .wiki import PREAMBLE, Wiki, WikiError, rank, split_page
 
 
 class VaultError(Exception):
@@ -64,6 +65,9 @@ class Vault:
             rel += ".md"
         if self.policy.is_denied(rel):
             raise VaultError("접근이 제한된 경로입니다 (denylist)")
+        w = self.cfg.wiki_folder.lower()
+        if w and (rel.lower() + "/").startswith(w + "/"):
+            raise VaultError("Wiki 문서는 wiki_read 로 읽으세요")
         ap = (self.cfg.vault_path / rel).resolve()
         if self.cfg.vault_path.resolve() not in ap.parents:
             raise VaultError("Vault 밖의 경로입니다")
@@ -167,13 +171,34 @@ class Vault:
         kw["today"] = kw.get("today") or self.today().isoformat()
         return S.find_tasks(self.idx, **kw)
 
-    # ---- LLM Wiki: 원문은 읽기만 하고 개념 노트는 Vault 밖에 쓴다 (writer 설정과 무관) ----
-    def _wiki(self) -> Wiki:
-        d = Path(self.cfg.wiki_dir or Path(self.cfg.db_path).parent / "wiki").resolve()
+    # ---- LLM Wiki: 원문은 읽기만 하고 개념 노트는 Wiki 폴더에만 쓴다 (writer 설정과 무관) ----
+    def _wiki(self, write: bool = False) -> Wiki:
         vault = self.cfg.vault_path.resolve()
-        if d == vault or vault in d.parents:
-            raise VaultError("wiki_dir 는 Vault 밖이어야 합니다")
-        return Wiki(d)
+        if self.cfg.wiki_folder:
+            d = (vault / self.cfg.wiki_folder).resolve()
+            if vault not in d.parents or self.policy.is_denied(self.cfg.wiki_folder):
+                raise VaultError("wiki_folder 는 Vault 안의 허용된 폴더여야 합니다")
+        else:
+            d = Path(self.cfg.wiki_dir or Path(self.cfg.db_path).parent / "wiki").resolve()
+            if d == vault or vault in d.parents:
+                raise VaultError("wiki_dir 는 Vault 밖이어야 합니다 (Vault 안은 wiki_folder)")
+        wiki = Wiki(d)
+        if write:
+            if self.cfg.wiki_folder and not self.cfg.wiki_write:
+                raise VaultError("이 환경은 Wiki 읽기 전용입니다 (wiki_write: false)")
+            if wiki.taken_over():
+                raise VaultError("Wiki 폴더에 다른 문서가 있습니다. wiki_folder 설정을 확인하세요")
+        return wiki
+
+    def _note_names(self) -> set[str]:
+        """Wiki 밖 노트 이름(소문자)."""
+        w = self.cfg.wiki_folder.lower() + "/"
+        out = set()
+        for p in self.cfg.vault_path.rglob("*.md"):
+            rel = p.relative_to(self.cfg.vault_path).as_posix()
+            if not self.policy.is_system(rel) and not (self.cfg.wiki_folder and rel.lower().startswith(w)):
+                out.add(p.stem.lower())
+        return out
 
     def _source(self, path: str) -> tuple[str, str, dict[str, str], dict[str, list[str]]]:
         """(상대 경로, 해시, {절 제목: 절 해시}, {본문이 있는 절: 상위 절}). 접근할 수 없는 원문은 VaultError."""
@@ -222,14 +247,17 @@ class Vault:
         data = wiki.load()
         e = data.get(rel)
         res = {"source": rel, "source_hash": digest, "sections": list(sections),
-               "concepts": list(e["concepts"]) if e else []}
+               "concepts": list(e["concepts"]) if e else [], "rules": wiki.rules()}
+        shared = [n for n in res["concepts"] if len(wiki.owners(n, data)) > 1]
+        if shared:
+            res["shared"] = shared
         if not e:
             old = self._moved_from(data, digest)
             if old:
                 return {**res, "state": "moved", "moved_from": old, "concepts": list(data[old]["concepts"])}
             return {**res, "state": "new"}
-        if e["hash"] == digest and all(wiki.page(n).is_file() for n in e["concepts"]):
-            if "sections" not in e:
+        if e["hash"] == digest and not e.get("dirty") and all(wiki.page(n).is_file() for n in e["concepts"]):
+            if "sections" not in e and (not self.cfg.wiki_folder or self.cfg.wiki_write):
                 wiki.record_sections(rel, sections)
             return {**res, "state": "unchanged", "uncovered": self._uncovered(wiki, rel, res["concepts"], need)}
         stale, before = wiki.stale(rel, sections), e.get("sections") or {}
@@ -237,79 +265,129 @@ class Vault:
                 "changed_sections": [t for t, h in sections.items() if before.get(t) != h]}
 
     def wiki_save(self, path: str, source_hash: str, concepts: list[dict]) -> dict:
-        wiki = self._wiki()
-        st = self.wiki_status(path)
-        if source_hash != st["source_hash"]:
-            raise VaultError("원문이 그 사이 바뀌었습니다. wiki_status 부터 다시 하세요")
-        if st["state"] == "moved":
-            wiki.move(st["moved_from"], st["source"], self.today())
-            return {"state": "moved", "created": [], "updated": [], "removed": []}
-        rel, digest, sections, need = self._source(path)
-        unchanged = st["state"] == "unchanged"
-        kept = st["concepts"] if unchanged else st.get("keep", [])
-        low = {n.lower() for n in kept}   # 근거 절이 그대로인 개념은 다시 받아도 쓰지 않는다
-        concepts = [c for c in concepts if str(c.get("name", "")).strip().lower() not in low]
-        if unchanged:   # 빠진 절을 채우는 개념만 추가한다
-            todo = set(st["uncovered"])
-            concepts = [c for c in concepts if todo.intersection(str(s).strip() for s in c.get("sections") or [])]
-            if not concepts:
-                return {"state": "unchanged", "created": [], "updated": [], "removed": [], "uncovered": st["uncovered"]}
+        wiki = self._wiki(write=True)
         try:
-            items = wiki.validate(rel, list(sections), concepts, kept)
+            st = self.wiki_status(path)
+            if source_hash != st["source_hash"]:
+                raise VaultError("원문이 그 사이 바뀌었습니다. wiki_status 부터 다시 하세요")
+            if st["state"] == "moved":
+                wiki.move(st["moved_from"], st["source"], self.today())
+                return {"state": "moved", "created": [], "updated": [], "removed": []}
+            rel, digest, sections, need = self._source(path)
+            unchanged = st["state"] == "unchanged"
+            kept = st["concepts"] if unchanged else st.get("keep", [])
+            low = {n.lower() for n in kept}   # 근거 절이 그대로인 개념은 다시 받아도 쓰지 않는다
+            concepts = [c for c in concepts if str(c.get("name", "")).strip().lower() not in low]
+            if unchanged:   # 빠진 절을 채우는 개념만 추가한다
+                todo = set(st["uncovered"])
+                concepts = [c for c in concepts if todo.intersection(str(s).strip() for s in c.get("sections") or [])]
+                if not concepts:
+                    return {"state": "unchanged", "created": [], "updated": [], "removed": [],
+                            "uncovered": st["uncovered"]}
+            items = wiki.validate(rel, list(sections), concepts, kept, self._note_names())
+            r = wiki.save(rel, digest, sections, items, kept, self.today())
         except WikiError as e:
             raise VaultError(str(e)) from e
-        r = wiki.save(rel, digest, sections, items, kept, self.today())
-        return {**r, "uncovered": self._uncovered(wiki, rel, r["created"] + r["updated"] + r["kept"], need)}
+        names = list(wiki.load().get(rel, {}).get("concepts", {}))
+        return {**r, "uncovered": self._uncovered(wiki, rel, names, need)}
+
+    def wiki_answer(self, title: str, body: str, sources: list[str]) -> dict:
+        """저장을 요청한 비교·종합 답변."""
+        wiki = self._wiki(write=True)
+        paths = list(dict.fromkeys(self._source(s)[0] for s in sources or []))
+        try:
+            p = wiki.save_answer(title, body, paths, self._note_names(), self.today())
+        except WikiError as e:
+            raise VaultError(str(e)) from e
+        base = self.cfg.vault_path.resolve() if self.cfg.wiki_folder else wiki.root
+        return {"path": p.relative_to(base).as_posix(), "sources": paths}
+
+    def _lost_answers(self, wiki: Wiki) -> list[str]:
+        return [t for t, srcs in wiki.answer_sources().items()
+                if not srcs or any(self._available(s) is None for s in srcs)]
 
     def wiki_forget(self) -> dict:
-        """원문이 없거나 비공개가 된 개념 노트를 지운다(파생 자료만)."""
+        """원문이 없거나 비공개가 된 개념·답변을 지운다(파생 자료만)."""
         if not self.cfg.vault_path.is_dir():
             raise VaultError("Vault 폴더를 찾을 수 없어 아무것도 지우지 않았습니다")
-        wiki = self._wiki()
+        wiki = self._wiki(write=True)
         gone = [s for s in wiki.load() if self._available(s) is None]
-        return {"removed": wiki.forget(gone, self.today())}
+        removed = wiki.forget(gone, self.today())
+        answers = self._lost_answers(wiki)
+        for t in answers:
+            (wiki.answers / f"{t}.md").unlink()
+        return {"removed": removed, "removed_answers": answers}
 
     def wiki_list(self) -> dict:
+        """원문을 모두 읽을 수 있는 개념만. 하나라도 비공개·삭제면 숨긴다."""
+        wiki = self._wiki()
+        data = wiki.load()
+        digests = {s: self._available(s) for s in data}
         out = []
-        for src, e in self._wiki().load().items():
-            digest = self._available(src)
-            if digest is None:
+        for name, srcs in wiki.names(data).items():
+            if any(digests[s] is None for s in srcs):
                 continue
-            out += [{"name": n, "summary": s, "source": src, "outdated": digest != e["hash"]}
-                    for n, s in e["concepts"].items()]
+            out.append({"name": name, "summary": data[srcs[0]]["concepts"][name], "source": srcs[0], "sources": srcs,
+                        "outdated": any(digests[s] != data[s]["hash"] or name in data[s].get("dirty", [])
+                                        for s in srcs)})
         return {"concepts": out}
 
     def wiki_search(self, query: str, limit: int = 5) -> dict:
         """원문이 지금도 같고 읽을 수 있는 개념만 검색한다."""
         wiki, listed = self._wiki(), self.wiki_list()["concepts"]
+        data = wiki.load()
         live = [c for c in listed if not c["outdated"] and wiki.page(c["name"]).is_file()]
-        pages = [wiki.page(c["name"]).read_text(encoding="utf-8").rpartition("\n## 출처\n") for c in live]
-        docs = [(c["name"], body or tail) for c, (body, _, tail) in zip(live, pages)]
+        docs = []
+        for c in live:
+            body, view, _ = split_page(wiki.text(c["name"]))
+            docs.append((c["name"], f"{c['summary']}\n{body}\n{view}"))
         stale = [c for c in listed if c["outdated"]]
         skipped = rank(query, [(c["name"], c["summary"]) for c in stale], len(stale))
-        return {"results": [{"name": live[i]["name"], "summary": live[i]["summary"], "source": live[i]["source"],
-                             "sections": wiki.used_sections(live[i]["source"], live[i]["name"])}
-                            for i in rank(query, docs, max(1, min(int(limit), 20)))],
-                "outdated_excluded": len(skipped)}
+        results = []
+        for i in rank(query, docs, max(1, min(int(limit), 20))):
+            c = live[i]
+            refs = [{"source": s, "sections": wiki.used_sections(s, c["name"], data)} for s in c["sources"]]
+            results.append({"name": c["name"], "summary": c["summary"], "source": c["source"],
+                            "sections": refs[0]["sections"], "sources": refs})
+        return {"results": results, "outdated_excluded": len(skipped)}
 
     def wiki_read(self, name: str) -> dict:
+        wiki = self._wiki()
         found = next((c for c in self.wiki_list()["concepts"] if c["name"] == name), None)
-        if not found or not self._wiki().page(name).is_file():
+        if not found or not wiki.page(name).is_file():
             raise VaultError("개념 노트가 없거나 원문을 읽을 수 없습니다")
-        return {**found, "content": self._wiki().page(name).read_text(encoding="utf-8")}
+        return {**found, "content": wiki.text(name), "merge_hash": wiki.page_hash(name)}
 
     def wiki_lint(self) -> dict:
         wiki = self._wiki()
-        data, res = wiki.load(), {"outdated": [], "unavailable_source": [], "missing_page": []}
-        for src, e in data.items():
-            digest = self._available(src)
-            for n in e["concepts"]:
-                if digest is None:
-                    res["unavailable_source"].append(n)
-                elif digest != e["hash"]:
-                    res["outdated"].append(n)
-                if not wiki.page(n).is_file():
-                    res["missing_page"].append(n)
+        data, res = wiki.load(), {"outdated": [], "unavailable_source": [], "missing_page": [],
+                                  "orphans": [], "conflicts": []}
+        listed = {c["name"]: c for c in self.wiki_list()["concepts"]}
+        linked: set[str] = set()
+        for name in wiki.names(data):
+            c = listed.get(name)
+            if c is None:
+                res["unavailable_source"].append(name)
+            elif c["outdated"]:
+                res["outdated"].append(name)
+            if not wiki.page(name).is_file():
+                res["missing_page"].append(name)
+            elif c is not None:
+                body = split_page(wiki.text(name))[0]
+                linked.update(m.split("|")[0].split("#")[0].strip().lower()
+                              for m in re.findall(r"\[\[([^\]]+)\]\]", body)
+                              if m.split("|")[0].strip().lower() != name.lower())
+                if "[!warning] 충돌" in body:
+                    res["conflicts"].append(name)
+        res["orphans"] = [n for n in listed if n.lower() not in linked]
+        res["answers_unavailable"] = self._lost_answers(wiki)
+        raw = norm_rel(self.cfg.raw_folder)
+        res["unprocessed_raw"] = []
+        if raw and not self.policy.is_denied(raw):
+            for p in sorted((self.cfg.vault_path / raw).rglob("*.md")):
+                rel = p.relative_to(self.cfg.vault_path).as_posix()
+                if rel not in data and self._available(rel) is not None:
+                    res["unprocessed_raw"].append(rel)
         return res
 
     def vault_stats(self, sample: int = 20) -> dict:

@@ -29,6 +29,14 @@ class Config:
     daily_carryover_max: int = 40
     wiki_dir: Path | None = None  # LLM Wiki 위치 (Vault 밖). None 이면 색인 DB 옆 wiki/
     daily_task_tag: str = "task"  # 이 태그가 있는 할 일만 이월. "" 이면 전부
+    wiki_folder: str = ""  # Vault 안 Wiki 전용 폴더. 비우면 wiki_dir 사용
+    wiki_write: bool = False  # wiki_folder 에 쓰기 허용 (writer 와 별개)
+    raw_folder: str = "06. RAW"  # 외부 자료 원문 (점검에서 미처리 목록)
+
+    def __post_init__(self):
+        self.wiki_folder = self.wiki_folder.replace("\\", "/").strip("/")
+        if self.wiki_folder and self.wiki_folder not in self.index_exclude:   # Wiki 는 원문 색인에 넣지 않는다
+            self.index_exclude = [*self.index_exclude, self.wiki_folder]
 
 
 def load_config(path: str | os.PathLike | None = None) -> Config:
@@ -59,4 +67,7 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
         daily_carryover_max=int(raw.get("daily_carryover_max", 40)),
         wiki_dir=rel(raw["wiki_dir"]) if raw.get("wiki_dir") else None,
         daily_task_tag=str(raw.get("daily_task_tag", "task") or "").lstrip("#"),
+        wiki_folder=str(raw.get("wiki_folder") or ""),
+        wiki_write=bool(raw.get("wiki_write", False)),
+        raw_folder=str(raw.get("raw_folder", "06. RAW")),
     )

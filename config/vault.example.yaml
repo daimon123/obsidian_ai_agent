@@ -28,5 +28,8 @@ daily_folder: "00. Daily"
 daily_template: "998.Template/Daily 템플릿.md"
 inbox_folder: "01. Inbox"      # /brain-inbox 가 위치를 제안할 폴더
 # wiki_dir: data/wiki          # LLM Wiki 위치(Vault 밖). 생략하면 index_db 옆 wiki/
+# wiki_folder: "07. LLM-Wiki"  # Vault 안 Wiki 전용 폴더. 지정하면 wiki_dir 대신 사용
+# wiki_write: false            # 이 기기에서 Wiki 를 쓸 때만 true (PC 또는 서버 중 한 곳)
+# raw_folder: "06. RAW"        # 외부 자료 원문 폴더
 daily_carryover_max: 40        # ## 요약 > ### 이월 작업 에 쓸 최대 항목 수
 daily_task_tag: "task"         # 이 태그가 있는 할 일만 이월. "" 이면 모든 미완료 체크박스
