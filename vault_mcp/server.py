@@ -133,7 +133,7 @@ def build_server(vault: Vault):
     @mcp.tool()
     def wiki_search(query: str, limit: int = 5) -> dict:
         """개념 노트 검색(원문 검색과 별도). 원문이 바뀌었거나 읽을 수 없는 개념은 빠진다.
-        결과는 원문을 찾는 길잡이다. 답의 근거와 출처는 source 원문의 절을 read_note 로 확인해서 쓴다."""
+        상위 3건은 content(본문)를 함께 준다. 개념 질문은 이 결과로 바로 답하고, 출처는 sources 의 원문 경로와 절을 쓴다."""
         return guard(vault.wiki_search, query, limit)
 
     @mcp.tool()

@@ -371,8 +371,12 @@ class Vault:
         for i in rank(query, docs, max(1, min(int(limit), 20))):
             c = live[i]
             refs = [{"source": s, "sections": wiki.used_sections(s, c["name"], data)} for s in c["sources"]]
-            results.append({"name": c["name"], "summary": c["summary"], "source": c["source"],
-                            "sections": refs[0]["sections"], "sources": refs})
+            hit = {"name": c["name"], "summary": c["summary"], "source": c["source"],
+                   "sections": refs[0]["sections"], "sources": refs}
+            if len(results) < 3:   # 조회 한 번으로 답할 수 있게 상위 문서는 본문까지
+                body, view, _ = split_page(wiki.text(c["name"]))
+                hit["content"] = body + (f"\n\n## 내 관점\n\n{view}" if view else "")
+            results.append(hit)
         return {"results": results, "outdated_excluded": len(skipped)}
 
     def wiki_read(self, name: str) -> dict:

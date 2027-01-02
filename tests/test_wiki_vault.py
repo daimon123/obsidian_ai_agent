@@ -189,6 +189,15 @@ class VaultWikiTest(unittest.TestCase):
         self.assertIn("새 설명", moved.read_text(encoding="utf-8"))
         self.assertEqual(len(list((self.wiki / "concepts").rglob("외부 개념.md"))), 1)
 
+    def test_natural_question_finds_concept_and_returns_content(self):
+        self.save(SRC, concept("에이전트 팀 판단 기준", body="에이전트끼리 대화가 필요한가"),
+                  concept("유용한 MCP 서버", body="언제 쓰는 게 좋아 보이는 서버 목록"),
+                  concept("배포 전략", body="점진 교체"))
+        found = self.v.wiki_search("에이전트 팀은 언제 쓰는 게 좋아?")["results"]
+        self.assertEqual(found[0]["name"], "에이전트 팀 판단 기준")
+        self.assertIn("대화가 필요한가", found[0]["content"])
+        self.assertNotIn("creation date", found[0]["content"])
+
     def test_perspective_survives_rewrite(self):
         self.save(SRC, {**concept("배포 전략"), "perspective": "면접 대비용"})
         w(self.root, SRC, TEXT.replace("무상태", "상태 없는"))

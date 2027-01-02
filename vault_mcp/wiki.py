@@ -8,13 +8,13 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import re
-import sqlite3
 from pathlib import Path
 
 import yaml
 
-from .parser import index_tokens, query_terms
+from .parser import words
 
 RULES = """# LLM Wiki 작업 규칙
 
@@ -115,23 +115,35 @@ def outline(body: str) -> str:
     return "\n".join(out)
 
 
+_JOSA = re.compile(r"(?<=.)(으로|에서|에게|이란|은|는|이|가|을|를|의|에|로|와|과|도|란)$")
+_FILLER = {"언제", "어떻게", "어떤", "무엇", "뭐", "뭐야", "왜", "좋아", "좋은", "좋을까", "게", "거", "것", "때", "수",
+           "해", "해줘", "줘", "알려줘", "설명", "설명해줘", "대해", "대해서", "관해", "쓰는", "써", "있어", "하는", "방법"}
+
+
 def rank(query: str, docs: list[tuple[str, str]], limit: int) -> list[int]:
-    """(제목, 본문) 목록을 원문 색인과 분리된 임시 색인으로 검색해 순위대로 번호를 돌려준다."""
-    terms = query_terms(query)
-    if not terms or not docs:
-        return []
-    db = sqlite3.connect(":memory:")
-    try:
-        db.execute("CREATE VIRTUAL TABLE f USING fts5(title, body)")
-        db.executemany("INSERT INTO f(rowid,title,body) VALUES(?,?,?)",
-                       [(i, index_tokens(t), index_tokens(b)) for i, (t, b) in enumerate(docs)])
-        sql = "SELECT rowid FROM f WHERE f MATCH ? ORDER BY bm25(f, 5.0, 1.0), rowid LIMIT ?"
-        found = db.execute(sql, (" ".join(terms), limit)).fetchall()
-        if not found and len(terms) > 1:
-            found = db.execute(sql, (" OR ".join(terms), limit)).fetchall()
-        return [r[0] for r in found]
-    finally:
-        db.close()
+    """(제목, 본문) 목록의 순위. 개념 노트는 수가 적어 부분 문자열로 찾는다(조사·군말은 뺀다)."""
+    found = words(query.lower())
+    terms = [_JOSA.sub("", w) for w in found if w not in _FILLER]
+    terms = list(dict.fromkeys(x for x in terms if x and x not in _FILLER)) or found
+    low = [(t.lower(), b.lower()) for t, b in docs]
+
+    def has(term: str, text: str) -> int:
+        if term.isascii():
+            return len(re.findall(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", text))
+        return text.count(term)
+
+    scores = [0.0] * len(docs)
+    for term in terms:
+        hits = [(has(term, t), has(term, b)) for t, b in low]
+        df = sum(1 for t, b in hits if t or b)
+        if not df:
+            continue
+        weight = math.log(1 + len(docs) / df)
+        for i, (t, b) in enumerate(hits):
+            if t or b:
+                scores[i] += weight * (5 * bool(t) + 1 + min(b, 4) / 4)
+    order = sorted((i for i in range(len(docs)) if scores[i]), key=lambda i: (-scores[i], len(docs[i][0]), i))
+    return order[:limit]
 
 
 class Wiki:
