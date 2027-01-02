@@ -77,5 +77,11 @@ class RedactVaultTest(unittest.TestCase):
         self.assertEqual(self.note.read_text(encoding="utf-8"), self.text)
 
 
+class BareApiKeyTest(unittest.TestCase):
+    def test_apikey_token_without_label(self):
+        fake = "apikey_" + "0a1b2c3d" * 4 + "_" + "9f8e7d6c" * 8
+        self.assertNotIn(fake, redact_text(f"x {fake} y"))
+        self.assertEqual(redact_text("apikey_example"), "apikey_example")
+
 if __name__ == "__main__":
     unittest.main()
