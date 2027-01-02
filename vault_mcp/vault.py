@@ -23,7 +23,7 @@ from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
 from .redact import MARK, redact_text
-from .wiki import PREAMBLE, Wiki, WikiError, ai_section, rank, split_page
+from .wiki import links, PREAMBLE, Wiki, WikiError, ai_section, rank, split_page
 
 
 _EMBED = re.compile(r"!\[\[([^\]|#]+\.(?:png|jpe?g|gif|webp|svg|bmp))(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(<?([^)>]+?)>?\)", re.I)
@@ -269,7 +269,7 @@ class Vault:
         data = wiki.load()
         e = data.get(rel)
         res = {"source": rel, "source_hash": digest, "sections": list(sections),
-               "concepts": list(e["concepts"]) if e else [], "rules": wiki.rules()}
+               "concepts": list(e["concepts"]) if e else [], "categories": wiki.categories(), "rules": wiki.rules()}
         shared = [n for n in res["concepts"] if len(wiki.owners(n, data)) > 1]
         if shared:
             res["shared"] = shared
@@ -323,7 +323,27 @@ class Vault:
         except WikiError as e:
             raise VaultError(str(e)) from e
         names = list(wiki.load().get(rel, {}).get("concepts", {}))
-        return {**r, "uncovered": self._uncovered(wiki, rel, names, need)}
+        return {**r, **self._relink(wiki, names), "uncovered": self._uncovered(wiki, rel, names, need)}
+
+    def _relink(self, wiki: Wiki, names: list[str]) -> dict:
+        """반대 방향 링크를 채우고, names 중 아직 아무 개념과도 이어지지 않은 것을 알려준다."""
+        allowed = [c["name"] for c in self.wiki_list()["concepts"]]
+        added = wiki.backlink(allowed)
+        known = {n.lower() for n in allowed}
+        unlinked = [n for n in names if n in allowed and wiki.page(n).is_file()
+                    and not (links(wiki.text(n)) - {n.lower()}) & known]
+        return {"backlinks_added": added, "unlinked": unlinked if len(allowed) > 1 else []}
+
+    def wiki_link(self, name: str, related: list[str]) -> dict:
+        """개념끼리 링크를 잇는다(양방향)."""
+        wiki = self._wiki(write=True)
+        known = {c["name"] for c in self.wiki_list()["concepts"]}
+        bad = [n for n in [name, *(related or [])] if n not in known or not wiki.page(n).is_file()]
+        if bad or not related:
+            raise VaultError(f"읽을 수 있는 개념 이름이 필요합니다: {bad}")
+        added = wiki.link({name: list(related)})
+        res = self._relink(wiki, [name, *related])
+        return {**res, "links_added": added + res.pop("backlinks_added")}
 
     def wiki_answer(self, title: str, body: str, sources: list[str]) -> dict:
         """저장을 요청한 비교·종합 답변."""
@@ -364,7 +384,7 @@ class Vault:
             out.append({"name": name, "summary": data[srcs[0]]["concepts"][name], "source": srcs[0], "sources": srcs,
                         "outdated": any(digests[s] != data[s]["hash"] or name in data[s].get("dirty", [])
                                         for s in srcs)})
-        return {"concepts": out}
+        return {"concepts": out, "categories": wiki.categories()}
 
     def wiki_search(self, query: str, limit: int = 5) -> dict:
         """원문이 지금도 같고 읽을 수 있는 개념만 검색한다."""

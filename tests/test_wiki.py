@@ -25,7 +25,7 @@ def snap(root: Path) -> dict:
 
 
 def concept(name, body="설명", sections=("배포기",), summary="한 줄"):
-    return {"name": name, "summary": summary, "body": body, "sections": list(sections)}
+    return {"name": name, "summary": summary, "body": body, "sections": list(sections), "category": "Area/배포/기본"}
 
 
 class WikiTest(unittest.TestCase):
@@ -72,7 +72,7 @@ class WikiTest(unittest.TestCase):
         r = self.save(concept("배포 컨트롤러"), concept("상태셋", sections=["상태셋"]))
         self.assertEqual(r["created"], ["배포 컨트롤러", "상태셋"])
         self.assertEqual(snap(self.root), before)
-        page = (self.wiki / "concepts" / "Area" / "배포 컨트롤러.md").read_text(encoding="utf-8")
+        page = (self.wiki / "wiki" / "Area" / "배포" / "기본" / "배포 컨트롤러.md").read_text(encoding="utf-8")
         self.assertIn(f"- '[[{SRC[:-3]}]]'", page)
         self.assertIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.assertIn(SRC, (self.wiki / "log.md").read_text(encoding="utf-8"))
@@ -87,7 +87,7 @@ class WikiTest(unittest.TestCase):
 
     def test_missing_page_is_rebuilt(self):
         self.save(concept("배포 컨트롤러"))
-        (self.wiki / "concepts" / "Area" / "배포 컨트롤러.md").unlink()
+        (self.wiki / "wiki" / "Area" / "배포" / "기본" / "배포 컨트롤러.md").unlink()
         self.assertEqual(self.v.wiki_status(SRC)["state"], "changed")
         with self.assertRaises(VaultError):
             self.v.wiki_read("배포 컨트롤러")
@@ -99,14 +99,14 @@ class WikiTest(unittest.TestCase):
         w(self.root, SRC, TEXT.replace("무상태 앱을", "상태 없는 앱을"))
         r = self.save(concept("배포 컨트롤러", body="새 설명"), concept("새 개념"))
         self.assertEqual((r["created"], r["updated"], r["removed"]), (["새 개념"], ["배포 컨트롤러"], ["옛 개념"]))
-        self.assertEqual(sorted(p.stem for p in (self.wiki / "concepts").rglob("*.md")), ["배포 컨트롤러", "새 개념"])
+        self.assertEqual(sorted(p.stem for p in (self.wiki / "wiki").rglob("*.md")), ["배포 컨트롤러", "새 개념"])
         self.assertIn("새 설명", self.v.wiki_read("배포 컨트롤러")["content"])
 
     def two(self):
         self.save(concept("배포 컨트롤러"), concept("상태 컨트롤러", sections=["상태셋"]))
 
     def page(self, name):
-        p = self.wiki / "concepts" / "Area" / f"{name}.md"
+        p = self.wiki / "wiki" / "Area" / "배포" / "기본" / f"{name}.md"
         return p.stat().st_mtime_ns, p.read_text(encoding="utf-8")
 
     def test_only_concepts_of_changed_sections_are_rewritten(self):
@@ -181,7 +181,7 @@ class WikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_forget()["removed"], [])
         w(self.root, SRC, "---\nai: false\n---\n# 배포기\n")
         self.assertEqual(sorted(self.v.wiki_forget()["removed"]), ["배포 컨트롤러", "상태 컨트롤러"])
-        self.assertEqual([p.stem for p in (self.wiki / "concepts").rglob("*.md")], ["남는 개념"])
+        self.assertEqual([p.stem for p in (self.wiki / "wiki").rglob("*.md")], ["남는 개념"])
         self.assertNotIn("배포 컨트롤러", (self.wiki / "index.md").read_text(encoding="utf-8"))
 
     def test_uncovered_sections_are_reported(self):
@@ -215,7 +215,7 @@ class WikiTest(unittest.TestCase):
             with self.subTest(items=items):
                 with self.assertRaises(VaultError):
                     self.save(*items)
-        self.assertFalse((self.wiki / "concepts").exists() and list((self.wiki / "concepts").iterdir()))
+        self.assertFalse((self.wiki / "wiki").exists() and list((self.wiki / "wiki").iterdir()))
 
     def test_private_source_is_refused(self):
         with self.assertRaises(VaultError):

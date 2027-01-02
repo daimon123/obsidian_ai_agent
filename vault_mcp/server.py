@@ -113,13 +113,18 @@ def build_server(vault: Vault):
     @mcp.tool()
     def wiki_save(path: str, source_hash: str, concepts: list[dict]) -> dict:
         """원문 1건의 개념 노트 저장(Wiki 폴더만). concepts: {name, summary, body, sections[원문 절 제목],
-        perspective?(사용자가 직접 한 말), ai_view(AI 관점: 원문 핵심과 원문 밖에서 볼 점), merge_hash?(이미 있는 개념에 합칠 때 wiki_read 값)}.
+        category(새 개념은 필수, '대분류/중분류/소분류'), perspective?(사용자가 직접 한 말), ai_view(AI 관점: 원문 핵심과 원문 밖에서 볼 점), merge_hash?(이미 있는 개념에 합칠 때 wiki_read 값)}.
         source_hash 는 wiki_status 값. keep 개념은 보내지 않아도 그대로이고, 보내지 않은 stale 개념은 삭제된다.
         다른 원문과 함께 쓰는 개념은 합친 내용으로 다시 보내야 한다(이 원문 내용이 없어졌으면 sections=[]).
         moved 면 concepts=[] 로 출처 경로만 바꾼다. uncovered 는 어떤 개념에도 반영되지 않은 절이다.
         원문이 같으면 uncovered 절을 다루는 새 개념만 추가한다. 기존 개념을 검토해 고칠 때는 wiki_read 의
         merge_hash 를 함께 보내면 다시 쓴다."""
         return guard(vault.wiki_save, path, source_hash, concepts)
+
+    @mcp.tool()
+    def wiki_link(name: str, related: list[str]) -> dict:
+        """개념 노트의 `## 관련 개념`에 related 개념 링크를 양방향으로 더한다. 본문의 다른 내용은 바꾸지 않는다."""
+        return guard(vault.wiki_link, name, related)
 
     @mcp.tool()
     def wiki_answer(title: str, body: str, sources: list[str]) -> dict:

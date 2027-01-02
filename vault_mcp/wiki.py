@@ -33,7 +33,8 @@ RULES = """# LLM Wiki 작업 규칙
 - 직접 인용은 원문 하나당 3줄 이하.
 - 문서 하나는 200줄 이하. 넘으면 나눈다.
 - 같은 개념은 한 문서에 합친다. 원문끼리 다르면 AI가 확인해 맞는 내용으로 합치고 `바로잡음` 상자에 남긴다. 판별할 수 없을 때만 `> [!warning] 충돌` 상자에 양쪽을 적는다.
-- 관련 개념은 `[[개념 이름]]`으로 잇는다(3개 권장, 억지로 만들지 않는다).
+- 새 개념은 `category`에 `대분류/중분류/소분류` 3단계를 적는다. 이미 있는 분류를 먼저 쓰고, 맞는 것이 없을 때만 새로 만든다.
+- 관련 개념은 `[[개념 이름]]`으로 잇는다(3개 권장). 어느 개념과도 이어지지 않은 문서가 남지 않게 `wiki_link`로 보강한다. 반대 방향 링크는 도구가 `## 관련 개념`에 더한다.
 - 체크박스(할 일)를 쓰지 않는다.
 - `## 내 관점`은 사용자의 말이다. 고치지 않는다.
 - 짧게 줄이지 말고 원문의 설명·예시·링크·명령을 살려 정리한다.
@@ -51,6 +52,8 @@ _OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점|AI 관점|그림)[ \t
 RESERVED = {"index", "log", "agents", "manifest"}
 MAX_CONCEPTS, MAX_NAME, MAX_BODY, MAX_PERSPECTIVE = 10, 80, 8000, 1000
 MAX_AI_VIEW, MAX_SOURCES = 2000, 10
+MAX_CATEGORY_PART, UNSORTED = 40, "미분류/기타/기타"
+RELATED = "## 관련 개념"
 PREAMBLE = "(머리말)"   # 첫 제목 앞의 내용
 EMPTIED = "(원문 일부를 더 이상 읽을 수 없어 본문을 비웠습니다. 남은 원문으로 다시 ingest 하세요.)"
 
@@ -136,6 +139,54 @@ def outline(body: str) -> str:
     return "\n".join(out)
 
 
+def category(value) -> str:
+    """`대분류/중분류/소분류`. 폴더 이름으로 쓸 수 없으면 WikiError."""
+    parts = [p.strip() for p in str(value or "").split("/")]
+    if len(parts) != 3 or any(not p or len(p) > MAX_CATEGORY_PART or p.startswith(".") or p.endswith(".")
+                              or _BAD_NAME.search(p) for p in parts):
+        raise WikiError(f"category 는 '대분류/중분류/소분류' 3단계여야 합니다: {value!r}")
+    return "/".join(parts)
+
+
+def links(text: str) -> set[str]:
+    """코드 블록 밖의 [[링크]] 대상(소문자). 그림 삽입은 뺀다."""
+    text = re.sub(r"```.*?```|`[^`\n]*`", "", text, flags=re.S)
+    return {m.split("|")[0].split("#")[0].rstrip("\\").strip().lower()
+            for m in re.findall(r"(?<!!)\[\[([^\]]+)\]\]", text)}
+
+
+def add_related(text: str, names: list[str]) -> str:
+    """`## 관련 개념`에 링크를 더한다. 없으면 각주, 내 관점, AI 관점 앞에 만든다."""
+    lines = text.split("\n")
+    fence, start, end = False, None, None
+    for i, line in enumerate(lines):
+        if line.startswith(("```", "~~~")):
+            fence = not fence
+        if fence:
+            continue
+        stop = line.startswith(("## ", "[^"))
+        if start is None:
+            if line.strip() == RELATED:
+                start = i
+            elif line.strip() in ("## 내 관점", "## AI 관점") or re.match(r"\[\^[^\]]+\]:", line):
+                end = i
+                break
+        elif stop:
+            end = i
+            break
+    end = len(lines) if end is None else end
+    at = end
+    while at and not lines[at - 1].strip():
+        at -= 1
+    add = [f"- [[{n}]]" for n in names]
+    if start is None:
+        add = ["", RELATED, "", *add]
+    elif lines[at - 1].startswith("|") or lines[at - 1].strip() == RELATED:
+        add = ["", *add]
+    tail = lines[end:]
+    return "\n".join(lines[:at] + add + ([""] + tail if tail else [""]))
+
+
 _JOSA = re.compile(r"(?<=.)(으로|에서|에게|이란|은|는|이|가|을|를|의|에|로|와|과|도|란)$")
 _FILLER = {"언제", "어떻게", "어떤", "무엇", "뭐", "뭐야", "왜", "좋아", "좋은", "좋을까", "게", "거", "것", "때", "수",
            "해", "해줘", "줘", "알려줘", "설명", "설명해줘", "대해", "대해서", "관해", "쓰는", "써", "있어", "하는", "방법"}
@@ -174,7 +225,8 @@ class Wiki:
     def __init__(self, root: Path, raw: str = ""):
         self.root = Path(root)
         self.raw = raw.strip("/")
-        self.concepts = self.root / "concepts"
+        self.concepts = self.root / "wiki"
+        self._index: dict[str, Path] = {}
         self.answers = self.root / "answers"
         self.manifest = self.root / "manifest.md"
 
@@ -200,23 +252,43 @@ class Wiki:
         return p.read_text(encoding="utf-8-sig") if p.is_file() else RULES
 
     def page(self, name: str) -> Path:
-        """`concepts/<주제>/<이름>.md`. 사용자가 다른 주제 폴더로 옮겨도 이름으로 찾는다."""
-        flat = self.concepts / f"{name}.md"
-        if flat.is_file() or not self.concepts.is_dir():
-            return flat
-        return next((p for d in sorted(self.concepts.iterdir()) if (p := d / flat.name).is_file()), flat)
+        """`wiki/<대분류>/<중분류>/<소분류>/<이름>.md`. 사용자가 다른 폴더로 옮겨도 이름으로 찾는다."""
+        low = name.lower()
+        found = self._index.get(low)
+        if found is None or not found.is_file():
+            self._index = {}
+            for p in sorted(self.concepts.rglob("*.md")):
+                self._index.setdefault(p.stem.lower(), p)
+            found = self._index.get(low)
+        return found or self.concepts / f"{name}.md"
 
-    def topic(self, sources: list[str]) -> str:
-        """새 개념의 하위 폴더: 첫 원문의 영역 폴더(번호 제외). RAW 만 있으면 RAW 하위 폴더나 '기타'."""
-        raw = self.raw + "/" if self.raw else None
-        own = [s for s in sources if not (raw and s.startswith(raw))]
-        if own:
-            parts = own[0].split("/")[:-1]
-            name = parts[:3][-1] if parts else ""
-        else:
-            parts = sources[0][len(raw or ""):].split("/")[:-1] if sources else []
-            name = parts[0] if parts else "기타"
-        return re.sub(r"^\d+\.\s*", "", name)
+    def categories(self) -> list[str]:
+        """지금 쓰는 분류 폴더."""
+        return sorted({p.parent.relative_to(self.concepts).as_posix() for p in self.concepts.rglob("*.md")
+                       if p.parent != self.concepts})
+
+    def link(self, pairs: dict[str, list[str]]) -> int:
+        """{개념: [더할 링크]}를 적는다. 더한 링크 수를 돌려준다."""
+        count = 0
+        for name, targets in pairs.items():
+            text = self.text(name).replace("\r\n", "\n")
+            have = links(text)
+            todo = [t for t in dict.fromkeys(targets) if t.lower() not in have and t.lower() != name.lower()]
+            if todo:
+                _write(self.page(name), add_related(text, todo))
+                count += len(todo)
+        return count
+
+    def backlink(self, allowed: list[str]) -> int:
+        """A 가 B 를 링크하면 B 에도 A 를 더한다. allowed: 지금 읽을 수 있는 개념."""
+        names = {n.lower(): n for n in allowed if self.page(n).is_file()}
+        out = {low: links(self.text(n)) for low, n in names.items()}
+        pairs: dict[str, list[str]] = {}
+        for src, targets in out.items():
+            for t in sorted(targets):
+                if t in names and t != src and src not in out[t]:
+                    pairs.setdefault(names[t], []).append(names[src])
+        return self.link(pairs)
 
     def text(self, name: str) -> str:
         return self.page(name).read_text(encoding="utf-8-sig")
@@ -342,6 +414,9 @@ class Wiki:
             missing = [s for s in used if s not in sections]
             if missing:
                 raise WikiError(f"{name}: 원문에 없는 절입니다: {missing}")
+            folder = ""
+            if not self.page(name).is_file():
+                folder = category(c.get("category"))
             seen.add(name.lower())
             ai = _plain(str(c.get("ai_view") or "").replace("\r\n", "\n").strip())
             if len(ai) > MAX_AI_VIEW:
@@ -349,7 +424,7 @@ class Wiki:
             if _CHECKBOX.search(ai) or _OWN_HEADINGS.search(ai):
                 raise WikiError(f"{name}: ai_view 에 체크박스와 '##' 관점, 출처 제목을 쓸 수 없습니다")
             out.append({"name": name, "summary": summary, "body": outline(body), "sections": used,
-                        "perspective": view, "ai_view": ai, "drop": drop})
+                        "perspective": view, "ai_view": ai, "drop": drop, "category": folder})
         for n in mine:
             if n.lower() not in seen and any(s != source for s in self.owners(n, data)):
                 raise WikiError(f"{n}: 다른 원문과 함께 쓰는 개념입니다. 합친 내용을 다시 보내세요"
@@ -366,7 +441,8 @@ class Wiki:
                 rows.setdefault(n, (s, []))[1].append(src)
         groups: dict[str, list[str]] = {}
         for n, (s, srcs) in sorted(rows.items()):
-            area = "/".join(srcs[0].split("/")[:-1][:3]) or "(루트)"
+            path = self.page(n)
+            area = path.parent.relative_to(self.concepts).as_posix() if path.is_file() else UNSORTED
             groups.setdefault(area, []).append(f"- [[{n}]] — {s} (원문: {', '.join(srcs)})\n")
         _write(self.root / "index.md", "# 개념 목록\n" + "".join(
             f"\n## {a}\n\n" + "".join(groups[a]) for a in sorted(groups)))
@@ -377,7 +453,7 @@ class Wiki:
         _write(log, prev + f"- {today.isoformat()} {line}\n")
 
     def _write_page(self, name: str, summary: str, body: str, view: str, data: dict, today: dt.date,
-                    ai: str = "") -> None:
+                    ai: str = "", folder: str = "") -> None:
         srcs = self.owners(name, data)
         created = today.isoformat()
         if self.page(name).is_file():
@@ -388,7 +464,7 @@ class Wiki:
         mine += f"\n\n## AI 관점\n\n{ai}" if ai else ""
         path = self.page(name)
         if not path.is_file():
-            path = self.concepts / self.topic(srcs) / path.name
+            path = self.concepts / (folder or UNSORTED) / f"{name}.md"
         _write(path, f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n")
 
     def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],
@@ -428,7 +504,7 @@ class Wiki:
                     e["concepts"][name] = c["summary"]
                     if name in e.get("dirty", []):
                         e["dirty"].remove(name)
-            self._write_page(name, c["summary"], c["body"], view, data, today, ai)
+            self._write_page(name, c["summary"], c["body"], view, data, today, ai, c["category"])
         if not new:
             del data[source]
         self._store(data)

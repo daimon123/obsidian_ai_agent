@@ -43,9 +43,9 @@ class VaultWikiTest(unittest.TestCase):
         self.save(SRC, concept("배포 전략"))
         after = snap(self.root)
         self.assertEqual({k: v for k, v in after.items() if not k.startswith(WIKI + "/")}, before)
-        for f in ("manifest.md", "index.md", "log.md", "AGENTS.md", "concepts/Area/배포 전략.md"):
+        for f in ("manifest.md", "index.md", "log.md", "AGENTS.md", "wiki/Area/배포/기본/배포 전략.md"):
             self.assertTrue((self.wiki / f).is_file(), f)
-        page = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
+        page = (self.wiki / "wiki/Area/배포/기본/배포 전략.md").read_text(encoding="utf-8")
         self.assertTrue(page.startswith("---\n"))
         self.assertIn("type: wiki", page)
         self.assertIn("- '[[03. Area/컨테이너]]'", page)
@@ -65,7 +65,7 @@ class VaultWikiTest(unittest.TestCase):
         dot = chr(0xb7)
         self.save(SRC, {**concept("배포 전략", body=f"## 표\n| a | b |\n| - | - |\n| 중단{dot}복구 | 1[^1] |\n\n[^1]: 각주"),
                         "ai_view": "### 원문 핵심\n- 하나\n### 원문 밖에서 볼 점\n- 둘"})
-        page = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
+        page = (self.wiki / "wiki/Area/배포/기본/배포 전략.md").read_text(encoding="utf-8")
         self.assertIn("[[03. Area/컨테이너]]", page.split("\n---\n")[0])
         self.assertNotIn("## 출처", page)
         self.assertIn("중단, 복구", page)
@@ -95,7 +95,7 @@ class VaultWikiTest(unittest.TestCase):
         self.assertEqual(self.v.search("고유낱말zzz"), [])
         self.assertFalse([n for n in self.v.list_notes()["notes"] if n["path"].startswith(WIKI)])
         with self.assertRaises(VaultError):
-            self.v.read_note(f"{WIKI}/concepts/Area/배포 전략.md")
+            self.v.read_note(f"{WIKI}/wiki/Area/배포/기본/배포 전략.md")
 
     def test_second_source_merges_into_concept(self):
         r = self.merge()
@@ -130,7 +130,7 @@ class VaultWikiTest(unittest.TestCase):
         self.assertEqual(self.v.wiki_list()["concepts"], [])
         self.assertEqual(self.v.wiki_search("배포")["results"], [])
         self.v.wiki_forget()
-        text = (self.wiki / "concepts/Area/배포 전략.md").read_text(encoding="utf-8")
+        text = (self.wiki / "wiki/Area/배포/기본/배포 전략.md").read_text(encoding="utf-8")
         self.assertNotIn("합친 설명", text)
         self.assertNotIn("기사", text)
         self.assertIn("내가 남긴 말", text)
@@ -195,21 +195,37 @@ class VaultWikiTest(unittest.TestCase):
         self.save(SRC, concept("배포 전략"))
         self.assertIn("새 관점", self.v.wiki_read("배포 전략")["content"])
 
-    def test_concepts_are_filed_by_topic_folder(self):
-        area = "03. Area/01. 공부/03. AX/06. 기본개념/에이전트.md"
-        w(self.root, area, TEXT)
+    def test_concepts_are_filed_by_three_level_category(self):
         w(self.root, "06. RAW/공식.md", TEXT)
-        self.save(area, concept("서브에이전트"))
+        with self.assertRaises(VaultError):
+            self.save(SRC, {**concept("서브에이전트"), "category": "AI/에이전트"})
+        self.save(SRC, {**concept("서브에이전트"), "category": "AI/에이전트/서브에이전트"})
+        self.assertTrue((self.wiki / "wiki/AI/에이전트/서브에이전트/서브에이전트.md").is_file())
+        self.assertIn("AI/에이전트/서브에이전트", self.v.wiki_status(SRC)["categories"])
+        self.assertIn("## AI/에이전트/서브에이전트", (self.wiki / "index.md").read_text(encoding="utf-8"))
         self.save("06. RAW/공식.md", concept("외부 개념"))
-        self.assertTrue((self.wiki / "concepts/AX/서브에이전트.md").is_file())
-        self.assertTrue((self.wiki / "concepts/기타/외부 개념.md").is_file())
-        moved = self.wiki / "concepts/옮긴 곳/외부 개념.md"   # 사용자가 옮긴 위치를 유지한다
+        moved = self.wiki / "wiki/옮긴 곳/외부 개념.md"   # 사용자가 옮긴 위치를 유지한다
         moved.parent.mkdir()
-        (self.wiki / "concepts/기타/외부 개념.md").rename(moved)
+        (self.wiki / "wiki/Area/배포/기본/외부 개념.md").rename(moved)
         w(self.root, "06. RAW/공식.md", TEXT.replace("무상태", "상태 없는"))
         self.save("06. RAW/공식.md", concept("외부 개념", body="새 설명"))
         self.assertIn("새 설명", moved.read_text(encoding="utf-8"))
-        self.assertEqual(len(list((self.wiki / "concepts").rglob("외부 개념.md"))), 1)
+        self.assertEqual(len(list((self.wiki / "wiki").rglob("외부 개념.md"))), 1)
+
+    def test_links_are_made_both_ways_and_kept(self):
+        r = self.save(SRC, concept("배포 전략", body="| 항목 |\n| --- |\n| 값 |\n\n[^1]: 각주"),
+                      concept("롤백", body="## 관련 개념\n\n- [[배포 전략]]"), concept("외톨이"))
+        self.assertEqual((r["backlinks_added"], r["unlinked"]), (1, ["외톨이"]))
+        page = self.v.wiki_read("배포 전략")["content"]
+        self.assertLess(page.index("[[롤백]]"), page.index("[^1]: 각주"))
+        self.assertEqual(self.v.wiki_link("외톨이", ["배포 전략"])["links_added"], 2)
+        self.assertEqual(self.v.wiki_lint()["orphans"], [])
+        self.assertEqual(self.v.wiki_read("배포 전략")["content"].count("## 관련 개념"), 1)
+        w(self.root, SRC, TEXT.replace("무상태", "상태 없는"))   # 다시 써도 들어오는 링크는 되살린다
+        self.save(SRC, concept("배포 전략", body="새 설명"), concept("롤백", body="[[배포 전략]]"), concept("외톨이"))
+        self.assertIn("[[롤백]]", self.v.wiki_read("배포 전략")["content"])
+        with self.assertRaises(VaultError):
+            self.v.wiki_link("배포 전략", ["없는 개념"])
 
     def test_natural_question_finds_concept_and_returns_content(self):
         self.save(SRC, concept("에이전트 팀 판단 기준", body="에이전트끼리 대화가 필요한가"),

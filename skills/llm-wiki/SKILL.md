@@ -5,7 +5,7 @@ description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 �
 
 # LLM Wiki
 
-`vault-mcp` 도구(`read_note`, `search`, `wiki_status`, `wiki_save`, `wiki_list`, `wiki_search`, `wiki_read`, `wiki_answer`, `wiki_lint`, `wiki_forget`)만 쓴다. 파일을 직접 읽거나 쓰지 않고, 원문 노트를 바꾸지 않는다. 사실 확인에는 웹 검색으로 공식 문서를 볼 수 있다. 검색어에는 공개된 제품·기술 용어만 넣고 노트 내용·개인 정보·비밀값은 넣지 않는다.
+`vault-mcp` 도구(`read_note`, `search`, `wiki_status`, `wiki_save`, `wiki_list`, `wiki_search`, `wiki_read`, `wiki_link`, `wiki_answer`, `wiki_lint`, `wiki_forget`)만 쓴다. 파일을 직접 읽거나 쓰지 않고, 원문 노트를 바꾸지 않는다. 사실 확인에는 웹 검색으로 공식 문서를 볼 수 있다. 검색어에는 공개된 제품·기술 용어만 넣고 노트 내용·개인 정보·비밀값은 넣지 않는다.
 
 ## /llm-wiki ingest <원문 경로 또는 노트 이름>
 
@@ -22,9 +22,11 @@ description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 �
 7. `wiki_save`를 한 번 호출한다. `source_hash`는 2번 값이고, 개념마다
    - `name`: 짧은 개념 이름 (`/ \ : * ? " < > | # [ ] ^` 사용 안 함). 기존 노트와 같은 이름은 거부된다
    - `summary`: 한 줄
+   - `category`: 새 개념은 필수. `대분류/중분류/소분류` 3단계. `wiki_status`의 `categories`에 맞는 것이 있으면 그대로 쓰고, 없을 때만 새로 만든다. 이미 있는 개념의 위치는 바뀌지 않는다
    - `body`: 원문을 바탕으로 쓰고, 틀리거나 오래된 내용은 규칙대로 확인해 바로잡는다. **요약이 아니라 정리다.** 원문의 설명·예시·링크·핵심 명령을 빠뜨리지 않는다(긴 설정 전문은 핵심만). **`##` 제목 아래에서 나란히 놓이는 항목은 표**로 쓰고, 표가 어색한 설명만 탭으로 중첩한 `- ` 목록으로 쓴다(문단으로 늘어놓지 않는다). 가운뎃점은 쓰지 않고 `, `나 ` / `를 쓴다. 보충 설명과 근거 링크는 필요할 때 각주 `[^1]`로 단다. 표 칸 안의 `|`는 `\|`로 쓴다. 다른 개념은 `[[개념 이름]]`으로 연결. 체크박스, `## 그림`, `## 출처`, `## 내 관점`, `## AI 관점` 제목은 쓰지 않는다. 원문의 그림(`![[...]]`)은 **원문에서와 같은 문맥의 위치에** 그대로 넣는다. 빠지면 저장이 거부된다
    - `sections`: 이 원문에서 가져온 절을 빠짐없이. `wiki_status`의 `sections` 값을 글자 그대로
 8. 결과의 `created`, `updated`, `removed`, `kept` 이름만 보고한다. `uncovered`가 남으면 **반영되지 않은 절**로 함께 알린다.
+9. **링크 보강은 항상 한다.** 결과의 `unlinked`가 있으면 `wiki_search`로 관련 개념을 찾아 `wiki_link`로 1~3개씩 잇는다. 새로 만든 개념은 `unlinked`가 아니어도 빠진 관련 개념이 있으면 잇는다. 정말 관련 개념이 없으면 억지로 잇지 말고 그 이름을 알린다.
 
 ## /llm-wiki review <개념 이름 또는 원문 경로>
 
@@ -47,7 +49,7 @@ description: LLM Wiki. /llm-wiki ingest <원문 경로> 로 노트 한 건을 �
 
 ## /llm-wiki lint
 
-`wiki_lint` 결과를 그대로 알린다. 고치는 일은 사용자가 요청할 때만 한다. `unavailable_source`나 `answers_unavailable`의 정리를 사용자가 요청하면 `wiki_forget`을 호출한다. 원문을 옮긴 것이라면 지우기 전에 새 경로로 `ingest`한다.
+`wiki_lint` 결과를 알린다. `orphans`(아무 개념도 링크하지 않는 문서)는 묻지 않고 `wiki_list`의 요약을 보고 관련 개념을 골라 `wiki_link`로 잇는다(억지로 잇지 않는다). 그 밖의 항목은 사용자가 요청할 때만 고친다. `unavailable_source`나 `answers_unavailable`의 정리를 사용자가 요청하면 `wiki_forget`을 호출한다. 원문을 옮긴 것이라면 지우기 전에 새 경로로 `ingest`한다.
 
 ## 규칙
 
