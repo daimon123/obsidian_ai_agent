@@ -19,6 +19,7 @@ from .config import Config, load_config
 from .index import Index
 from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip_emphasis
 from .policy import Policy, norm_rel
+from .redact import MARK
 from .wiki import PREAMBLE, Wiki, WikiError
 
 
@@ -319,6 +320,14 @@ class Vault:
     # ---- 변경 (쓰기는 항상 plan -> apply, config writer: true 일 때만) -----------
     def plan_change(self, ops: list[dict], command: str = "", summary: str = "") -> dict:
         self.refresh(force=True)
+        for op in ops:   # 가려진 결과를 그대로 되쓰면 원본 값이 사라진다
+            content = op.get("content") or ""
+            if MARK in content:
+                rel = self._safe(str(op.get("path", "")))
+                ap = self.cfg.vault_path / rel
+                old = ap.read_text(encoding="utf-8-sig", errors="replace") if ap.is_file() else ""
+                if content.count(MARK) > old.count(MARK):
+                    raise VaultError(f"{rel}: '{MARK}' 가 든 내용은 쓸 수 없습니다 (원본의 비밀값이 사라집니다)")
         return self.changes.plan_change(ops, command, summary)
 
     def apply_change(self, plan_id: str, approval: str = "manual") -> dict:

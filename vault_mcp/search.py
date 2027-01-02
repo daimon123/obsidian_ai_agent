@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .index import Index
 from .parser import is_ai_blocked, query_terms, split_frontmatter, words
+from .redact import redact_text
 
 STOP = {"the", "and", "for", "with", "that", "this", "from", "are", "was", "not", "you", "have",
         "있다", "하는", "합니다", "그리고", "있는", "대한", "에서", "으로", "하고"}
@@ -26,7 +27,7 @@ def readable_body(idx: Index, rel: str) -> str | None:
         fm, body = split_frontmatter((idx.root / rel).read_text(encoding="utf-8-sig", errors="replace"))
     except OSError:
         return None
-    return None if is_ai_blocked(fm) else body
+    return None if is_ai_blocked(fm) else redact_text(body)   # 발췌를 자르기 전에 가린다
 
 
 def _snippet(text: str, needles: list[str], width: int = 160) -> str:

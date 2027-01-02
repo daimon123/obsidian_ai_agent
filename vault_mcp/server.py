@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 
 from .change_store import ChangeError
+from .redact import redact
 from .vault import Vault, VaultError
 
 
@@ -14,11 +15,11 @@ def build_server(vault: Vault):
 
     def guard(fn, *a, **kw):
         try:
-            return fn(*a, **kw)
+            return redact(fn(*a, **kw))   # 모델로 나가는 마지막 지점
         except VaultError as e:
             return {"error": str(e)}
         except ChangeError as e:
-            return {"error": str(e), **e.details}
+            return redact({"error": str(e), **e.details})
 
     @mcp.tool()
     def vault_stats() -> dict:
@@ -143,7 +144,7 @@ def build_server(vault: Vault):
     @mcp.tool()
     def list_changes(limit: int = 20, since: str = "") -> dict:
         """최근 변경 이력(어느 명령이 무엇을 바꿨는지)."""
-        return {"changes": vault.list_changes(limit, since or None)}
+        return guard(lambda: {"changes": vault.list_changes(limit, since or None)})
 
     return mcp
 

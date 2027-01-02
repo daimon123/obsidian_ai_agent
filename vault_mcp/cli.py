@@ -6,6 +6,7 @@ import json
 import sys
 
 from .change_store import ChangeError
+from .redact import redact
 from .vault import Vault, VaultError
 
 
@@ -49,7 +50,7 @@ def main(argv=None) -> int:
     except (VaultError, ChangeError) as e:
         print(json.dumps({"error": str(e)}, ensure_ascii=False)); return 1
     sys.stdout.reconfigure(encoding="utf-8")
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    print(json.dumps(redact(out), ensure_ascii=False, indent=2))
     return 0
 
 
