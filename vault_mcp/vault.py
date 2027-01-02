@@ -7,6 +7,7 @@ import re
 import time
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 import datetime as dt
 
@@ -23,6 +24,25 @@ from .parser import INLINE_CODE_RE, TAG_RE, parse_note, split_frontmatter, strip
 from .policy import Policy, norm_rel
 from .redact import MARK, redact_text
 from .wiki import PREAMBLE, Wiki, WikiError, rank, split_page
+
+
+_EMBED = re.compile(r"!\[\[([^\]|#]+\.(?:png|jpe?g|gif|webp|svg|bmp))(?:\|[^\]]*)?\]\]|!\[[^\]]*\]\(<?([^)>]+?)>?\)", re.I)
+
+
+def _images(lines: list[str]) -> list[str]:
+    """원문의 그림을 Wiki 폴더에서도 보이는 삽입 문법으로. 붙여 넣은 data: 그림과 코드 블록은 제외."""
+    text = re.sub(r"^[ \t]*(```|~~~).*?^[ \t]*\1", "", "\n".join(lines), flags=re.S | re.M)
+    out: dict[str, None] = {}
+    for wiki_name, target in _EMBED.findall(text):
+        if wiki_name:
+            out[f"![[{wiki_name.strip()}]]"] = None
+        elif target.lower().startswith(("http://", "https://")):
+            out[f"![]({target})"] = None
+        elif not target.lower().startswith("data:"):
+            name = unquote(target).replace("\\", "/").split("/")[-1].strip()
+            if name.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp")):
+                out[f"![[{name}]]"] = None
+    return list(out)
 
 
 class VaultError(Exception):
@@ -200,8 +220,8 @@ class Vault:
                 out.add(p.stem.lower())
         return out
 
-    def _source(self, path: str) -> tuple[str, str, dict[str, str], dict[str, list[str]]]:
-        """(상대 경로, 해시, {절 제목: 절 해시}, {본문이 있는 절: 상위 절}). 접근할 수 없는 원문은 VaultError."""
+    def _source(self, path: str) -> tuple[str, str, dict[str, str], dict[str, list[str]], dict[str, list[str]]]:
+        """(상대 경로, 해시, {절 제목: 절 해시}, {본문이 있는 절: 상위 절}, {절: 그림}). 접근할 수 없는 원문은 VaultError."""
         r = self.read_note(path, max_chars=10 ** 7)
         digest = hashlib.sha256((self.cfg.vault_path / r["path"]).read_bytes()).hexdigest()
         lines = r["content"].replace("\r\n", "\n").split("\n")
@@ -221,7 +241,8 @@ class Vault:
             above.append((level, title))
         sections = {t: hashlib.sha256("\n".join(x.rstrip() for x in body).strip().encode()).hexdigest()
                     for t, body in parts.items()}
-        return r["path"], digest, sections, need
+        images = {t: found for t, body in parts.items() if (found := _images(body))}
+        return r["path"], digest, sections, need, images
 
     @staticmethod
     def _uncovered(wiki: Wiki, rel: str, names: list[str], need: dict[str, list[str]]) -> list[str]:
@@ -243,7 +264,7 @@ class Vault:
 
     def wiki_status(self, path: str) -> dict:
         wiki = self._wiki()
-        rel, digest, sections, need = self._source(path)
+        rel, digest, sections, need, images = self._source(path)
         data = wiki.load()
         e = data.get(rel)
         res = {"source": rel, "source_hash": digest, "sections": list(sections),
@@ -259,6 +280,8 @@ class Vault:
         if e["hash"] == digest and not e.get("dirty") and all(wiki.page(n).is_file() for n in e["concepts"]):
             if "sections" not in e and (not self.cfg.wiki_folder or self.cfg.wiki_write):
                 wiki.record_sections(rel, sections)
+            if "images" not in e and (not self.cfg.wiki_folder or self.cfg.wiki_write):
+                wiki.record_images(rel, images, self.today())
             return {**res, "state": "unchanged", "uncovered": self._uncovered(wiki, rel, res["concepts"], need)}
         stale, before = wiki.stale(rel, sections), e.get("sections") or {}
         return {**res, "state": "changed", "stale": stale, "keep": [n for n in e["concepts"] if n not in stale],
@@ -273,7 +296,7 @@ class Vault:
             if st["state"] == "moved":
                 wiki.move(st["moved_from"], st["source"], self.today())
                 return {"state": "moved", "created": [], "updated": [], "removed": []}
-            rel, digest, sections, need = self._source(path)
+            rel, digest, sections, need, images = self._source(path)
             unchanged = st["state"] == "unchanged"
             kept = st["concepts"] if unchanged else st.get("keep", [])
             low = {n.lower() for n in kept}   # 근거 절이 그대로인 개념은 다시 받아도 쓰지 않는다
@@ -285,7 +308,7 @@ class Vault:
                     return {"state": "unchanged", "created": [], "updated": [], "removed": [],
                             "uncovered": st["uncovered"]}
             items = wiki.validate(rel, list(sections), concepts, kept, self._note_names())
-            r = wiki.save(rel, digest, sections, items, kept, self.today())
+            r = wiki.save(rel, digest, sections, items, kept, self.today(), images)
         except WikiError as e:
             raise VaultError(str(e)) from e
         names = list(wiki.load().get(rel, {}).get("concepts", {}))

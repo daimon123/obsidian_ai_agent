@@ -33,10 +33,12 @@ RULES = """# LLM Wiki 작업 규칙
 - 관련 개념은 `[[개념 이름]]`으로 잇는다(3개 권장, 억지로 만들지 않는다).
 - 체크박스(할 일)를 쓰지 않는다.
 - `## 내 관점`은 사용자의 말이다. 고치지 않는다.
+- 짧게 줄이지 말고 원문의 설명·예시·링크·명령을 살려 정리한다.
+- 원문의 그림은 `## 그림`에 도구가 붙인다.
 """
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#\[\]^\x00-\x1f]')
 _CHECKBOX = re.compile(r"^[ \t>]*[-*+][ \t]+\[.\]", re.M)
-_OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점)[ \t]*$", re.M)
+_OWN_HEADINGS = re.compile(r"^##[ \t]+(?:출처|내 관점|그림)[ \t]*$", re.M)
 RESERVED = {"index", "log", "agents", "manifest"}
 MAX_CONCEPTS, MAX_NAME, MAX_BODY, MAX_PERSPECTIVE = 10, 80, 8000, 1000
 PREAMBLE = "(머리말)"   # 첫 제목 앞의 내용
@@ -71,6 +73,7 @@ def split_page(text: str) -> tuple[str, str, str]:
     if not mark:
         head, sources = text, ""
     body, mark, view = head.partition("\n## 내 관점\n")
+    body = body.partition("\n## 그림\n")[0]
     body = re.sub(r"\A\s*# [^\n]*\n+(?:> [^\n]*(?:\n+|\Z))?", "", body)
     return body.strip(), view.strip(), sources.strip()
 
@@ -181,6 +184,18 @@ class Wiki:
         e["sections"] = sections
         self._store(data)
 
+    def record_images(self, source: str, images: dict[str, list[str]], today: dt.date) -> None:
+        """그림 기록이 없는 옛 개념 문서에 원문 그림을 붙인다(본문은 그대로)."""
+        data = self.load()
+        e = data[source]
+        e["images"] = images
+        e.setdefault("used", {n: self.used_sections(source, n, data) for n in e["concepts"]})
+        for n, summary in e["concepts"].items():
+            if images and self.page(n).is_file():
+                body, view, _ = split_page(self.text(n))
+                self._write_page(n, summary, body, view, data, today)
+        self._store(data)
+
     def validate(self, source: str, sections: list[str], items: list[dict], kept: list[str],
                  taken: set[str]) -> list[dict]:
         """taken: Wiki 밖 노트 이름(소문자). 개념 이름이 겹치면 [[링크]]가 모호해진다."""
@@ -264,13 +279,18 @@ class Wiki:
             link = f"[[{_noext(src)}]]"
             used = data[src].get("used", {}).get(name) or []
             lines += [f"- {link} › {s}" for s in used] or [f"- {link}"]
+        images = list(dict.fromkeys(
+            img for src in srcs for s in data[src].get("used", {}).get(name) or []
+            for img in data[src].get("images", {}).get(s, [])))
+        images = [img for img in images if img not in body]
+        figures = "\n\n## 그림\n\n" + "\n".join(images) if images else ""
         meta = {"creation date": created, "type": "wiki", "tags": None, "summary": summary, "sources": srcs}
         mine = f"\n\n## 내 관점\n\n{view}" if view else ""
-        _write(self.page(name), f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{mine}\n\n## 출처\n"
+        _write(self.page(name), f"{_front(meta)}\n# {name}\n\n> {summary}\n\n{body}{figures}{mine}\n\n## 출처\n"
                + "\n".join(lines) + "\n")
 
     def save(self, source: str, source_hash: str, sections: dict[str, str], items: list[dict],
-             kept: list[str], today: dt.date) -> dict:
+             kept: list[str], today: dt.date, images: dict[str, list[str]] | None = None) -> dict:
         data = self.load()
         prev = data.get(source, {})
         old = prev.get("concepts", {})
@@ -285,7 +305,8 @@ class Wiki:
         removed = [n for n in old if n not in new and before[n] == [source]]
         if not (self.root / "AGENTS.md").is_file():
             _write(self.root / "AGENTS.md", RULES)
-        data[source] = {"hash": source_hash, "concepts": new, "sections": sections, "used": used}
+        data[source] = {"hash": source_hash, "concepts": new, "sections": sections, "used": used,
+                        "images": images or {}}
         for n in removed:
             if self.page(n).is_file():
                 view = split_page(self.text(n))[1]
